@@ -1,0 +1,228 @@
+// Fake backend that lives inside the browser. It follows the SAME request/response shapes as the real API,
+// so switching VITE_MOCK from 1 to 0 needs no page changes.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const today = () => new Date().toISOString().slice(0, 10);
+const plusDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const ago = (n) => { const d = new Date(); d.setUTCDate(d.getUTCDate() - n); return d.toISOString(); };
+let seq = 100;
+const id = (p) => `${p}${++seq}`;
+const fail = (status, message) => Object.assign(new Error(message), { status });
+
+const db = {
+  users: [
+    { id: 's1', name: 'Ravi', email: 'student@demo.com', role: 'student', language: 'te', invite_code: 'RAVI01' },
+    { id: 'p1', name: 'Dr. Lakshmi', email: 'professor@demo.com', role: 'professor', language: 'te' },
+    { id: 'par1', name: 'Suresh', email: 'parent@demo.com', role: 'parent', language: 'te', children: ['s1'] },
+  ],
+  doubts: [], replies: [], quizzes: [], notifications: [], plans: {},
+  links: [], // { id, parent_id, student_id, status }
+  attempts: [
+    { student_id: 's1', percent: 80, topic_results: { Trigonometry: { correct: 2, total: 2 }, 'Quadratic Equations': { correct: 2, total: 3 } }, created_at: ago(6) },
+    { student_id: 's1', percent: 60, topic_results: { Trigonometry: { correct: 2, total: 2 }, 'Quadratic Equations': { correct: 1, total: 3 } }, created_at: ago(4) },
+    { student_id: 's1', percent: 40, topic_results: { Factorisation: { correct: 0, total: 3 }, 'Quadratic Equations': { correct: 2, total: 2 } }, created_at: ago(2) },
+    { student_id: 's1', percent: 20, topic_results: { Factorisation: { correct: 0, total: 3 }, 'Quadratic Equations': { correct: 1, total: 2 } }, created_at: ago(1) },
+  ],
+};
+
+const notify = (user_id, message, ref_id) =>
+  db.notifications.push({ id: id('n'), user_id, message, ref_id, read: false, created_at: new Date().toISOString() });
+
+function insightsFor(studentId) {
+  const attempts = db.attempts.filter((a) => a.student_id === studentId);
+  const doubts = db.doubts.filter((d) => d.student_id === studentId);
+  const topics = {};
+  for (const a of attempts) for (const [t, r] of Object.entries(a.topic_results)) {
+    const x = (topics[t] ||= { topic: t, correct: 0, total: 0 });
+    x.correct += r.correct; x.total += r.total;
+  }
+  const weak_areas = Object.values(topics).map((t) => {
+    const accuracy = Math.round((t.correct / t.total) * 100);
+    const weakness = Math.round((1 - t.correct / t.total) * 70) / 100;
+    return { topic: t.topic, accuracy, quiz_questions: t.total, weakness, level: weakness >= 0.5 ? 'weak' : weakness >= 0.3 ? 'average' : 'strong' };
+  }).sort((a, b) => b.weakness - a.weakness);
+  const pcts = attempts.map((a) => a.percent);
+  const avg = pcts.length ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length) : 0;
+  const alerts = [];
+  const worst = weak_areas.find((w) => w.level === 'weak');
+  if (worst) alerts.push({ type: 'weak_topic', message: `Struggling with ${worst.topic} (${worst.accuracy}% correct).` });
+  if (pcts.length >= 4 && (pcts[pcts.length - 4] + pcts[pcts.length - 3]) / 2 - (pcts[pcts.length - 2] + pcts[pcts.length - 1]) / 2 >= 15) {
+    alerts.push({ type: 'falling_scores', message: 'Quiz scores are falling.' });
+  }
+  return {
+    progress: { quizzes_taken: pcts.length, average_percent: avg, latest_percent: pcts.at(-1) ?? null, trend_points: 0,
+      doubts_asked: doubts.length, doubts_resolved: doubts.filter((d) => d.status === 'resolved').length, streak_days: 3 },
+    weak_areas, alerts,
+  };
+}
+
+const hideAnswers = (q) => ({ ...q, questions: q.questions.map(({ correct_index, explanation, ...r }) => r) });
+
+// [method, path pattern, handler(ctx)]   ctx = { user, body, params, query }
+const routes = [
+  ['POST', /^\/auth\/login$/, () => {
+    throw fail(503, 'Sign-in requires the connected server.');
+  }],
+  ['POST', /^\/auth\/register$/, ({ body }) => {
+    const email = String(body.email || '').trim().toLowerCase();
+    const emailRe = /^(?=.{1,64}@)(?!.*\.\.)[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])$/;
+    if (!String(body.name || '').trim() || email.length > 254 || !emailRe.test(email)) throw fail(400, 'Enter a valid name and email address');
+    if (String(body.password || '').length < 6) throw fail(400, 'Password must be at least 6 characters');
+    if (!['student', 'professor', 'parent'].includes(body.role)) throw fail(400, 'Role must be student, professor or parent');
+    if (db.users.some((x) => x.email === email)) throw fail(409, 'Email already registered');
+    const u = { id: id('u'), name: String(body.name).trim(), email, role: body.role, language: body.language || 'en', children: [] };
+    db.users.push(u);
+    return { token: 'mock-token', user: u };
+  }],
+
+  ['POST', /^\/doubts$/, ({ user, body }) => {
+    const q = String(body.question || '').trim();
+    if (!q && !body.image) throw fail(400, 'Send a question or a photo');
+    const low = /escalate/i.test(q);
+    const doubt = {
+      id: id('d'), student_id: user.id, question: q || '(question from photo)', has_image: !!body.image, language: body.language || 'en',
+      subject: 'Mathematics', topic: 'Linear Equations', confidence: low ? 0.3 : 0.9,
+      ai_answer: `**[MOCK answer in ${body.language || 'en'}]**\n\n**Step 1:** Subtract 3 from both sides: 2x = 8\n\n**Step 2:** Divide both sides by 2: x = 4\n\n**Check:** 2(4) + 3 = 11 ✔`,
+      follow_up_tip: 'Try solving 3x - 5 = 10 on your own.',
+      status: low ? 'escalated' : 'ai', escalated_reason: low ? 'low_confidence' : null, professor_id: low ? 'p1' : null,
+      created_at: new Date().toISOString(),
+    };
+    db.doubts.push(doubt);
+    if (low) notify('p1', `New Mathematics doubt: ${q.slice(0, 60)}`, doubt.id);
+    return { doubt };
+  }],
+  ['GET', /^\/doubts\/mine$/, ({ user }) => ({ doubts: db.doubts.filter((d) => d.student_id === user.id).reverse() })],
+  ['GET', /^\/doubts\/inbox$/, ({ query }) => ({ doubts: db.doubts.filter((d) => d.status === (query.status || 'escalated')) })],
+  ['GET', /^\/doubts\/([^/]+)$/, ({ params }) => {
+    const doubt = db.doubts.find((d) => d.id === params[0]);
+    if (!doubt) throw fail(404, 'Doubt not found');
+    return { doubt, replies: db.replies.filter((r) => r.doubt_id === doubt.id) };
+  }],
+  ['POST', /^\/doubts\/([^/]+)\/escalate$/, ({ params }) => {
+    const doubt = db.doubts.find((d) => d.id === params[0]);
+    if (!doubt) throw fail(404, 'Doubt not found');
+    Object.assign(doubt, { status: 'escalated', escalated_reason: 'student_request', professor_id: 'p1' });
+    notify('p1', `New ${doubt.subject} doubt: ${doubt.question.slice(0, 60)}`, doubt.id);
+    return { doubt };
+  }],
+  ['POST', /^\/doubts\/([^/]+)\/reply$/, ({ user, params, body }) => {
+    const doubt = db.doubts.find((d) => d.id === params[0]);
+    if (!doubt) throw fail(404, 'Doubt not found');
+    if (!String(body.message || '').trim()) throw fail(400, 'Reply message is required');
+    const reply = { id: id('r'), doubt_id: doubt.id, sender_id: user.id, sender_name: user.name, message: body.message, created_at: new Date().toISOString() };
+    db.replies.push(reply);
+    Object.assign(doubt, { status: 'resolved', professor_id: user.id });
+    notify(doubt.student_id, `${user.name} replied to your doubt`, doubt.id);
+    return { reply, doubt };
+  }],
+
+  ['POST', /^\/quizzes\/generate$/, ({ user, body }) => {
+    const topic = String(body.topic || '').trim();
+    if (!topic && !body.notes) throw fail(400, 'Send a topic or some notes');
+    const n = body.numQuestions === undefined ? 5 : Number(body.numQuestions);
+    if (!Number.isInteger(n) || n < 1 || n > 100) throw fail(400, 'numQuestions must be an integer between 1 and 100');
+    const quiz = {
+      id: id('q'), title: `[MOCK] ${topic || 'Notes'} quiz`, topic,
+      questions: Array.from({ length: n }, (_, i) => ({
+        question: `Sample question ${i + 1} about ${topic || 'your notes'}?`,
+        options: ['Option A', 'Option B', 'Option C', 'Option D'], correct_index: i % 4,
+        topic: i % 2 === 0 ? topic || 'General' : 'Factorisation', explanation: `Option ${'ABCD'[i % 4]} is correct (mock).`,
+      })),
+    };
+    db.quizzes.push(quiz);
+    return { quiz: user.role === 'student' ? hideAnswers(quiz) : quiz };
+  }],
+  ['POST', /^\/quizzes\/([^/]+)\/attempt$/, ({ user, params, body }) => {
+    const quiz = db.quizzes.find((q) => q.id === params[0]);
+    if (!quiz) throw fail(404, 'Quiz not found');
+    if (!Array.isArray(body.answers) || body.answers.length !== quiz.questions.length) throw fail(400, `answers must have ${quiz.questions.length} items`);
+    let score = 0; const topic_results = {};
+    const review = quiz.questions.map((q, i) => {
+      const chosen = Number.isInteger(body.answers[i]) ? body.answers[i] : null;
+      const correct = chosen === q.correct_index; if (correct) score++;
+      const t = (topic_results[q.topic] ||= { correct: 0, total: 0 }); t.total++; if (correct) t.correct++;
+      return { question: q.question, options: q.options, chosen, correct_index: q.correct_index, correct, topic: q.topic, explanation: q.explanation };
+    });
+    const total = quiz.questions.length; const percent = Math.round((score / total) * 100);
+    db.attempts.push({ student_id: user.id, percent, topic_results, created_at: new Date().toISOString() });
+    return { score, total, percent, review, weak_topics_this_quiz: Object.entries(topic_results).filter(([, r]) => r.correct / r.total < 0.5).map(([t]) => t) };
+  }],
+
+  ['POST', /^\/planner\/generate$/, ({ user, body }) => {
+    if (!body.dailyHours) throw fail(400, 'dailyHours is required');
+    if (!body.subjects?.length) throw fail(400, 'Add at least one subject');
+    const limit = Math.round(body.dailyHours * 60); const t = today();
+    const r5 = (n) => Math.max(10, Math.round(n / 5) * 5);
+    const plan = {
+      summary: '[MOCK] Focus on the subject with the nearest exam first and revise weak topics every day.',
+      days: Array.from({ length: 7 }, (_, i) => {
+        const subject = body.subjects[i % body.subjects.length].name;
+        return { date: plusDays(t, i), sessions: [
+          { subject, topic: 'Core concepts', minutes: r5(limit * 0.6), type: 'learn' },
+          { subject, topic: 'Practice problems', minutes: r5(limit * 0.4), type: i === 6 ? 'mock_test' : 'practice' } ] };
+      }),
+      milestones: body.subjects.map((s) => ({ subject: s.name, by_date: s.examDate, goal: 'Finish syllabus + 2 mock tests' })),
+      tips: ['Sleep 7-8 hours', 'Revise before sleeping'],
+    };
+    db.plans[user.id] = plan;
+    return { plan, weak_topics_used: ['Factorisation'] };
+  }],
+  ['GET', /^\/planner\/me$/, ({ user }) => { if (!db.plans[user.id]) throw fail(404, 'No study plan yet'); return { plan: db.plans[user.id] }; }],
+
+  ['GET', /^\/insights\/me$/, ({ user }) => insightsFor(user.id)],
+  ['POST', /^\/insights\/me\/report-preview$/, ({ user, body }) => ({
+    report: `[MOCK report in ${body.language || 'en'}] ${user.name} studied well this week. Strong in Trigonometry; needs more practice in Factorisation. Please encourage 20 minutes of daily practice.` })],
+
+  ['GET', /^\/notifications$/, ({ user }) => {
+    const notifications = db.notifications.filter((n) => n.user_id === user.id).reverse().slice(0, 30);
+    return { notifications, unread: notifications.filter((n) => !n.read).length };
+  }],
+
+  ['GET', /^\/parent\/children$/, ({ user }) => ({ children: db.users.filter((u) => (user.children || []).includes(u.id)).map((u) => ({ id: u.id, name: u.name })) })],
+  ['GET', /^\/parent\/children\/([^/]+)\/overview$/, ({ user, params }) => {
+    if (!(user.children || []).includes(params[0])) throw fail(403, 'You can only see your own child');
+    const child = db.users.find((u) => u.id === params[0]);
+    return { child: { id: child.id, name: child.name }, ...insightsFor(child.id),
+      report: `[MOCK] ${child.name} studied well this week. Strong in Trigonometry; needs more practice in Factorisation. Please encourage 20 minutes of daily practice.` };
+  }],
+  ['POST', /^\/parent\/link$/, ({ user, body }) => {
+    const ident = String(body.identifier || '').trim();
+    if (!ident) throw fail(400, 'Enter the student email or invite code');
+    const student = db.users.find((u) => u.role === 'student' && (u.email === ident.toLowerCase() || u.invite_code === ident.toUpperCase()));
+    if (!student) throw fail(404, 'No student found with that email or code');
+    if (!db.links.some((l) => l.parent_id === user.id && l.student_id === student.id)) {
+      db.links.push({ id: id('pl'), parent_id: user.id, student_id: student.id, status: 'pending' });
+      notify(student.id, `${user.name} wants to view your progress. Approve in your dashboard.`, user.id);
+    }
+    return { status: 'pending' };
+  }],
+  ['GET', /^\/links\/pending$/, ({ user }) => ({
+    requests: db.links.filter((l) => l.student_id === user.id && l.status === 'pending')
+      .map((l) => ({ id: l.id, parent_name: db.users.find((u) => u.id === l.parent_id)?.name, created_at: new Date().toISOString() })) })],
+  ['PUT', /^\/links\/([^/]+)\/(approve|reject)$/, ({ user, params }) => {
+    const link = db.links.find((l) => l.id === params[0] && l.student_id === user.id);
+    if (!link) throw fail(404, 'Request not found');
+    link.status = params[1] === 'approve' ? 'approved' : 'rejected';
+    if (link.status === 'approved') {
+      const parent = db.users.find((u) => u.id === link.parent_id);
+      parent.children = [...new Set([...(parent.children || []), link.student_id])];
+    }
+    return { status: link.status };
+  }],
+  ['GET', /^\/auth\/me$/, ({ user }) => ({ user })],
+  ['POST', /^\/notifications\/read$/, ({ user }) => { db.notifications.filter((n) => n.user_id === user.id).forEach((n) => (n.read = true)); return { ok: true }; }],
+];
+
+export async function mockRequest(method, fullPath, body, session) {
+  await sleep(350);
+  const [path, qs] = fullPath.split('?');
+  const query = Object.fromEntries(new URLSearchParams(qs || ''));
+  const userId = session?.devUserId || session?.user?.id;
+  const user = db.users.find((u) => u.id === userId) || null;
+  const isAuthRoute = path === '/auth/login' || path === '/auth/register';
+  if (!user && !isAuthRoute) throw fail(401, 'Please log in');
+  for (const [m, re, handler] of routes) {
+    const match = path.match(re);
+    if (m === method && match) return structuredClone(handler({ user, body: body || {}, params: match.slice(1), query }));
+  }
+  throw fail(404, `Mock backend has no route ${method} ${path}`);
+}

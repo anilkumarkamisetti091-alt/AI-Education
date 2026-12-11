@@ -1,0 +1,12 @@
+{
+  "name": "educonnect",
+  "private": true,
+  "scripts": {
+    "install:all": "npm --prefix person1-ai install && npm --prefix client install && npm --prefix server install",
+    "build": "npm --prefix client run build",
+    "start": "npm --prefix server start",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "test": "npm --prefix person1-ai test && npm --prefix client test && npm --prefix server test"
+  }
+}

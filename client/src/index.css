@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "Noto Sans Telugu", "Noto Sans Devanagari", "Noto Sans Tamil", system-ui, sans-serif;
+}
+
+body { @apply bg-slate-50 text-slate-800 antialiased; }
+body.large-text main { zoom: 1.12; }
+body.high-contrast { background: #fff; color: #000; }
+body.high-contrast .card { border: 2px solid #111; box-shadow: none; }
+body.high-contrast a { color: #0000b5; text-decoration: underline; }
+body.high-contrast .btn-primary { background: #111; color: #fff; }
+body.low-data *, body.low-data *::before, body.low-data *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+.btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed; }
+.btn-primary { @apply bg-indigo-600 text-white hover:bg-indigo-700; }
+.btn-secondary { @apply bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-100; }
+.btn-success { @apply bg-emerald-600 text-white hover:bg-emerald-700; }
+.card { @apply rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200; }
+.input { @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200; }
+.label { @apply mb-1 block text-sm font-medium text-slate-600; }

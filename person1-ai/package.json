@@ -1,0 +1,16 @@
+{
+  "name": "educonnect-person1-ai",
+  "version": "1.0.0",
+  "description": "EduConnect - Person 1: AI and smart logic (doubts, quizzes, planner, weak areas, parent report)",
+  "main": "server.dev.js",
+  "scripts": {
+    "start": "node server.dev.js",
+    "test": "node test/smoke.js"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.15.0",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0"
+  }
+}
