@@ -67,9 +67,11 @@ const routes = [
     const emailRe = /^(?=.{1,64}@)(?!.*\.\.)[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])$/;
     if (!String(body.name || '').trim() || email.length > 254 || !emailRe.test(email)) throw fail(400, 'Enter a valid name and email address');
     if (String(body.password || '').length < 6) throw fail(400, 'Password must be at least 6 characters');
-    if (!['student', 'professor', 'parent'].includes(body.role)) throw fail(400, 'Role must be student, professor or parent');
+    if (!['student', 'professor', 'parent', 'admin'].includes(body.role)) throw fail(400, 'Role must be student, professor, parent or administrator');
+    if (body.role === 'admin' && !body.id_image) throw fail(400, 'A college ID image is required');
+    if (body.role === 'admin' && String(body.password).length < 12) throw fail(400, 'Administrator password must be at least 12 characters');
     if (db.users.some((x) => x.email === email)) throw fail(409, 'Email already registered');
-    const u = { id: id('u'), name: String(body.name).trim(), email, role: body.role, language: body.language || 'en', children: [] };
+    const u = { id: id('u'), name: String(body.name).trim(), email, role: body.role === 'admin' ? 'student' : body.role, language: body.language || 'en', children: [] };
     db.users.push(u);
     return { token: 'mock-token', user: u };
   }],

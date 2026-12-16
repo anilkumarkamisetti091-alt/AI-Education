@@ -5,7 +5,7 @@ services:
     name: educonnect
     runtime: node
     plan: free
-    buildCommand: cd client && npm install && VITE_MOCK=0 npm run build && cd ../server && npm install
+    buildCommand: cd client && npm ci --include=dev && VITE_MOCK=0 VITE_PUBLIC_ADMIN_REGISTRATION=1 npm run build && cd ../server && npm ci --omit=dev
     startCommand: cd server && node server.js
     healthCheckPath: /health
     envVars:
@@ -23,6 +23,10 @@ services:
         value: "1"                   # Ready-to-run public demo; set to "0" and add ANTHROPIC_API_KEY for live AI
       - key: ALLOW_DEV_HEADER
         value: "0"
+      - key: ALLOW_PUBLIC_ADMIN_REGISTRATION
+        value: "1"
+      - key: ID_DOCUMENT_SECRET
+        generateValue: true
       - key: AUTO_VERIFY_PROFESSORS
         value: "0"
       - key: AUTO_APPROVE_LINKS

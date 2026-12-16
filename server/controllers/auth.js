@@ -6,8 +6,9 @@ const { signToken } = require('../middleware/auth');
 const { httpError, normLang } = require('../services/utils');
 const { isValidEmail, hasMailDomain } = require('../services/validation');
 const { sendAuthEmail, isAuthEmailConfigured } = require('../services/notify');
+const { encryptImage } = require('../services/adminDocuments');
 
-const PUBLIC_ROLES = ['student', 'professor', 'parent']; // administrators are provisioned by the system
+const PUBLIC_ROLES = ['student', 'professor', 'parent'];
 const CODE_TTL_MS = 10 * 60 * 1000;
 const CODE_RESEND_MS = 60 * 1000;
 const MAX_CODE_ATTEMPTS = 5;
@@ -83,13 +84,29 @@ exports.register = async (req, res) => {
   if (!(await hasMailDomain(email))) throw httpError(400, 'Email domain cannot receive email');
   const college = await store.getCollegeByEmailDomain(email.slice(email.lastIndexOf('@') + 1));
   if (password.length < 6) throw httpError(400, 'Password must be at least 6 characters');
-  if (!PUBLIC_ROLES.includes(role)) throw httpError(400, 'Role must be student, professor or parent');
+  if (role === 'admin') {
+    if (process.env.ALLOW_PUBLIC_ADMIN_REGISTRATION !== '1') {
+      throw httpError(403, 'Public administrator registration is disabled');
+    }
+    if (!college) throw httpError(400, 'Administrator registration requires an approved college email domain');
+    if (password.length < 12) throw httpError(400, 'Administrator password must be at least 12 characters');
+    if (!req.body.id_image) throw httpError(400, 'A college ID image is required for administrator registration');
+  } else if (!PUBLIC_ROLES.includes(role)) {
+    throw httpError(400, 'Role must be student, professor or parent');
+  }
   if (await store.getUserByEmail(email)) throw httpError(409, 'This email is already registered');
+
+  let adminIdImage = null;
+  let adminAuthorityImage = null;
+  if (role === 'admin') {
+    adminIdImage = encryptImage(req.body.id_image);
+    adminAuthorityImage = req.body.authority_image ? encryptImage(req.body.authority_image) : null;
+  }
 
   const user = await store.createUser({
     name,
     email,
-    role,
+    role: role === 'admin' ? 'student' : role,
     college_id: college?.id || null,
     language: normLang(req.body.language),
     password_hash: await bcrypt.hash(password, 10),
@@ -99,6 +116,14 @@ exports.register = async (req, res) => {
       process.env.AUTO_VERIFY_PROFESSORS === '1',
     email_verified: true,
   });
+  if (role === 'admin') {
+    await store.saveAdminApplication({
+      user_id: user.id,
+      college_id: college.id,
+      id_image: adminIdImage,
+      authority_image: adminAuthorityImage,
+    });
+  }
   res.status(201).json({ token: signToken(user), user: safeUser(user) });
 };
 

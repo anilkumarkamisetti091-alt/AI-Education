@@ -4,17 +4,29 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useLang, LANGS } from '../context/LanguageContext.jsx';
 import { ErrorBox } from '../components/ui.jsx';
 
+function readAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Could not read the selected image'));
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function Register() {
   const { user, register } = useAuth();
   const { t, lang, setLang } = useLang();
   const navigate = useNavigate();
   const { state } = useLocation();
-  const prefilledRole = ['student', 'professor', 'parent'].includes(state?.role) ? state.role : 'student';
+  const allowAdminRegistration = import.meta.env.VITE_PUBLIC_ADMIN_REGISTRATION === '1';
+  const prefilledRole = ['student', 'professor', 'parent', ...(allowAdminRegistration ? ['admin'] : [])].includes(state?.role) ? state.role : 'student';
   const [form, setForm] = useState({ name: '', email: state?.email || '', password: '', role: prefilledRole, language: lang });
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [idImage, setIdImage] = useState(null);
+  const [authorityImage, setAuthorityImage] = useState(null);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
   const submit = async (e) => {
@@ -25,9 +37,32 @@ export default function Register() {
       setError('Password must be at least 6 characters');
       return;
     }
+    if (form.role === 'admin' && form.password.length < 12) {
+      setError('Administrator password must be at least 12 characters');
+      return;
+    }
+    if (form.role === 'admin' && !idImage) {
+      setError('A college ID image is required');
+      return;
+    }
+    if (form.role === 'admin' && (idImage.size > 2 * 1024 * 1024 || authorityImage?.size > 2 * 1024 * 1024)) {
+      setError('Each image must be no larger than 2 MB');
+      return;
+    }
     setLoading(true);
     try {
-      const registeredUser = await register({ ...form, name: form.name.trim(), email: form.email.trim().toLowerCase() });
+      const registeredUser = await register({
+        ...form,
+        name: form.name.trim(),
+        email: form.email.trim().toLowerCase(),
+        id_image: form.role === 'admin' ? await readAsDataUrl(idImage) : undefined,
+        authority_image: form.role === 'admin' && authorityImage ? await readAsDataUrl(authorityImage) : null,
+      });
+      if (form.role === 'admin') {
+        setSuccess('Your administrator application was submitted. It will be reviewed by the platform owner.');
+        navigate('/account', { replace: true });
+        return;
+      }
       if (registeredUser.role === 'professor' && !registeredUser.verified) {
         setSuccess(t('professorPending'));
         return;
@@ -57,7 +92,7 @@ export default function Register() {
           <div>
             <label className="label">{t('role')}</label>
             <select className="input" value={form.role} onChange={set('role')}>
-              {['student', 'professor', 'parent'].map((r) => <option key={r} value={r}>{t(r)}</option>)}
+              {['student', 'professor', 'parent', ...(allowAdminRegistration ? ['admin'] : [])].map((r) => <option key={r} value={r}>{t(r)}</option>)}
             </select>
           </div>
           <div>
@@ -67,6 +102,23 @@ export default function Register() {
             </select>
           </div>
         </div>
+        {form.role === 'admin' && (
+          <div className="space-y-3 rounded-lg border border-indigo-100 bg-indigo-50 p-3">
+            <p className="text-sm text-slate-700">
+              Administrator accounts require approval. Your email domain must belong to a configured college.
+            </p>
+            <div>
+              <label className="label" htmlFor="registration-admin-id">College ID image (required)</label>
+              <input id="registration-admin-id" type="file" accept="image/png,image/jpeg,image/webp"
+                required className="input" onChange={(event) => setIdImage(event.target.files?.[0] || null)} />
+            </div>
+            <div>
+              <label className="label" htmlFor="registration-admin-authority">Authority proof (optional)</label>
+              <input id="registration-admin-authority" type="file" accept="image/png,image/jpeg,image/webp"
+                className="input" onChange={(event) => setAuthorityImage(event.target.files?.[0] || null)} />
+            </div>
+          </div>
+        )}
         <ErrorBox message={error} />
         {success && (
           <div className="space-y-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
