@@ -14,7 +14,7 @@ const db = {
     { id: 'p1', name: 'Dr. Lakshmi', email: 'professor@demo.com', role: 'professor', language: 'te' },
     { id: 'par1', name: 'Suresh', email: 'parent@demo.com', role: 'parent', language: 'te', children: ['s1'] },
   ],
-  doubts: [], replies: [], quizzes: [], notifications: [], plans: {},
+  doubts: [], replies: [], quizzes: [], notifications: [], plans: {}, careerRoadmaps: {},
   links: [], // { id, parent_id, student_id, status }
   attempts: [
     { student_id: 's1', percent: 80, topic_results: { Trigonometry: { correct: 2, total: 2 }, 'Quadratic Equations': { correct: 2, total: 3 } }, created_at: ago(6) },
@@ -56,6 +56,74 @@ function insightsFor(studentId) {
 }
 
 const hideAnswers = (q) => ({ ...q, questions: q.questions.map(({ correct_index, explanation, ...r }) => r) });
+
+const mockCareerStreams = [
+  { id: 'technology', label: 'Technology' },
+  { id: 'science', label: 'Science' },
+  { id: 'healthcare', label: 'Healthcare' },
+  { id: 'commerce', label: 'Commerce & Finance' },
+  { id: 'arts', label: 'Arts & Media' },
+  { id: 'public_service', label: 'Public Service' },
+];
+const mockCareerStages = [
+  { id: 'after_10', label: 'After 10th' },
+  { id: 'after_12', label: 'After 12th' },
+  { id: 'undergraduate', label: 'Undergraduate' },
+  { id: 'postgraduate', label: 'Postgraduate' },
+];
+const mockCareerGuides = [
+  {
+    id: 'software-ai-engineering', icon: '💻', title: 'Software & AI Engineering',
+    tagline: 'Design web apps, cloud systems, and intelligent AI products.',
+    stream: 'technology', streams: ['technology', 'science'], stages: ['after_10', 'after_12', 'undergraduate', 'postgraduate'], demand: 'High',
+    overview: 'Software and AI engineers build applications, platforms, and ML systems across every industry.',
+    key_subjects: ['Mathematics', 'Computer Science', 'Physics'],
+    core_skills: ['Programming', 'Data structures & algorithms', 'Databases & APIs', 'Git & testing'],
+    entrance_exams: ['JEE Main & Advanced', 'CUET UG', 'GATE (CS/DA)'],
+    degrees: ['B.Tech CSE / AI & DS', 'BCA + MCA', 'B.Sc Computer Science'],
+    roadmap_steps: [
+      { phase: 'School (Class 9–12)', detail: 'Choose MPC/PCM and build coding basics.' },
+      { phase: 'Undergraduate', detail: 'Learn data structures, databases, and ship 2–3 small projects.' },
+    ],
+    roles: ['Junior Developer', 'Full-Stack Engineer', 'ML / AI Engineer'],
+    project_ideas: ['Study-tracker web app', 'Local-language quiz generator'],
+    suggested_quiz_topic: 'Algorithms and Data Structures', suggested_subject: 'Computer Science',
+  },
+  {
+    id: 'medicine-healthcare', icon: '🩺', title: 'Medicine & Healthcare',
+    tagline: 'Care for patients as a doctor, pharmacist, nurse, or allied specialist.',
+    stream: 'healthcare', streams: ['healthcare', 'science'], stages: ['after_10', 'after_12', 'undergraduate', 'postgraduate'], demand: 'Very High',
+    overview: 'Healthcare spans hospitals, clinics, public health, pharmacy, and diagnostics.',
+    key_subjects: ['Biology', 'Chemistry', 'Physics'],
+    core_skills: ['Clinical reasoning', 'Empathy & communication', 'Scientific accuracy'],
+    entrance_exams: ['NEET UG', 'NEET PG / INI-CET'],
+    degrees: ['MBBS / BDS', 'B.Pharm', 'B.Sc Nursing / BPT'],
+    roadmap_steps: [
+      { phase: 'School (Class 11–12)', detail: 'Choose PCB and master NCERT concepts.' },
+      { phase: 'Degree & Internships', detail: 'Complete clinical rotations and choose a specialty.' },
+    ],
+    roles: ['Physician', 'Clinical Pharmacist', 'Public Health Specialist'],
+    project_ideas: ['Regional-language health awareness guide'],
+    suggested_quiz_topic: 'Human Physiology', suggested_subject: 'Biology',
+  },
+  {
+    id: 'chartered-accountancy-finance', icon: '💰', title: 'Chartered Accountancy & Finance',
+    tagline: 'Advise organizations on auditing, taxation, and financial strategy.',
+    stream: 'commerce', streams: ['commerce'], stages: ['after_10', 'after_12', 'undergraduate', 'postgraduate'], demand: 'High',
+    overview: 'Finance careers span accounting, auditing, corporate finance, banking, and investments.',
+    key_subjects: ['Accountancy', 'Economics', 'Business Studies'],
+    core_skills: ['Accounting standards', 'Taxation', 'Excel & modeling'],
+    entrance_exams: ['CA Foundation / Inter / Final', 'CUET UG', 'CAT / CFA'],
+    degrees: ['B.Com (Hons)', 'Chartered Accountancy (CA)', 'MBA Finance'],
+    roadmap_steps: [
+      { phase: 'School (Class 11–12)', detail: 'Choose Commerce with Accountancy and Economics.' },
+      { phase: 'Articleship & Qualification', detail: 'Gain hands-on audit and tax experience.' },
+    ],
+    roles: ['Chartered Accountant', 'Tax Consultant', 'Financial Analyst'],
+    project_ideas: ['Company ratio analysis sheet'],
+    suggested_quiz_topic: 'Financial Accounting Basics', suggested_subject: 'Accountancy',
+  },
+];
 
 // [method, path pattern, handler(ctx)]   ctx = { user, body, params, query }
 const routes = [
@@ -169,6 +237,50 @@ const routes = [
     return { plan, weak_topics_used: ['Factorisation'] };
   }],
   ['GET', /^\/planner\/me$/, ({ user }) => { if (!db.plans[user.id]) throw fail(404, 'No study plan yet'); return { plan: db.plans[user.id] }; }],
+
+  ['GET', /^\/careers\/guides$/, ({ query }) => {
+    const s = String(query.stream || '').toLowerCase();
+    const st = String(query.stage || '').toLowerCase();
+    const q = String(query.q || '').toLowerCase();
+    const guides = mockCareerGuides.filter((g) => {
+      if (s && s !== 'all' && g.stream !== s && !g.streams.includes(s)) return false;
+      if (st && st !== 'all' && !g.stages.includes(st)) return false;
+      if (q && ![g.title, g.tagline, g.overview, ...g.core_skills, ...g.entrance_exams].join(' ').toLowerCase().includes(q)) return false;
+      return true;
+    });
+    return { guides, streams: mockCareerStreams, stages: mockCareerStages };
+  }],
+  ['GET', /^\/careers\/guides\/([^/]+)$/, ({ params }) => {
+    const guide = mockCareerGuides.find((g) => g.id === params[0]);
+    if (!guide) throw fail(404, 'Career guide not found');
+    return { guide };
+  }],
+  ['POST', /^\/careers\/roadmap$/, ({ user, body }) => {
+    const currentStage = String(body.currentStage || '').trim();
+    const stream = String(body.stream || '').trim();
+    const interests = String(body.interests || '').trim();
+    if (!currentStage || !stream || !interests) throw fail(400, 'Please fill stage, stream, and interests');
+    const primary = String(body.targetCareer || '').trim() || 'Software & AI Engineering';
+    const roadmap = {
+      summary: `[MOCK roadmap in ${body.language || 'en'}] Based on ${stream} and ${interests}, ${primary} is a strong match to explore.`,
+      target_career: primary,
+      matches: [{ title: primary, fit_reason: `Matches your interest in ${interests}.`, first_step: 'Read the guide and pick two starter skills.' }],
+      phases: [
+        { phase: 'Next 30 Days', goal: 'Build clarity', actions: ['Strengthen weak topics with EduConnect quizzes.', 'Review key entrance exams.'] },
+        { phase: 'Months 2–6', goal: 'Build core skills', actions: ['Complete one beginner module.', 'Start a small project.'] },
+      ],
+      skills_to_build: ['Problem solving', 'Communication', 'Core subject mastery'],
+      exams_and_degrees: ['Relevant entrance exam for your stream', 'Accredited degree or diploma'],
+      tips: ['Stay consistent every week.', 'Keep one backup option open.'],
+    };
+    const record = { id: id('cr'), created_at: new Date().toISOString(), profile: { currentStage, stream, interests, strengths: body.strengths || '', targetCareer: body.targetCareer || '' }, roadmap };
+    db.careerRoadmaps[user.id] = record;
+    return { ...record, weak_topics_used: ['Factorisation'] };
+  }],
+  ['GET', /^\/careers\/roadmap\/me$/, ({ user }) => {
+    if (!db.careerRoadmaps[user.id]) throw fail(404, 'No career roadmap yet');
+    return db.careerRoadmaps[user.id];
+  }],
 
   ['GET', /^\/insights\/me$/, ({ user }) => insightsFor(user.id)],
   ['POST', /^\/insights\/me\/report-preview$/, ({ user, body }) => ({

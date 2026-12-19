@@ -576,6 +576,34 @@ try {
   ok((await call('DELETE', `/admin/users/${accountToDelete.data.user.id}`, { token: collegeAdminLogin.data.token })).status === 204 &&
     (await call('GET', '/auth/me', { token: accountToDelete.data.token })).status === 401,
   'college administrator can delete a member from their own college and revoke sessions');
+
+  // ---------------------------------------------------------------- career guides
+  section('[Career Guides] Catalog and AI roadmap');
+  const unassignedCareerStudent = await registerAccount({
+    name: 'Career Explorer', email: 'explorer@unconfigured.test', password: 'secret1', role: 'student',
+  });
+  const careerToken = unassignedCareerStudent.data.token;
+  const guidesRes = await call('GET', '/careers/guides', { token: careerToken });
+  ok(guidesRes.status === 200 && guidesRes.data.guides.length >= 12 && guidesRes.data.streams.length > 0,
+    'unassigned student can browse the career guides catalog');
+  const filteredGuides = await call('GET', '/careers/guides?stream=healthcare&q=NEET', { token: careerToken });
+  ok(filteredGuides.status === 200 && filteredGuides.data.guides.some((g) => g.id === 'medicine-healthcare'),
+    'career guides support stream and keyword filtering');
+  ok((await call('GET', '/careers/guides/nonexistent-career', { token: careerToken })).status === 404,
+    'unknown career guide returns 404');
+  ok((await call('GET', '/careers/guides')).status === 401,
+    'career guides require authentication');
+  ok((await call('POST', '/careers/roadmap', { token: careerToken, body: { currentStage: 'invalid', stream: 'MPC', interests: 'math' } })).status === 400,
+    'invalid career stage is rejected');
+  const roadmapCreated = await call('POST', '/careers/roadmap', {
+    token: careerToken,
+    body: { currentStage: 'after_12', stream: 'MPC with Computer Science', interests: 'building apps and solving puzzles', targetCareer: 'Software & AI Engineering', language: 'en' },
+  });
+  ok(roadmapCreated.status === 201 && roadmapCreated.data.roadmap.phases.length === 4,
+    'AI career roadmap is generated and saved for the student');
+  const roadmapLoaded = await call('GET', '/careers/roadmap/me', { token: careerToken });
+  ok(roadmapLoaded.status === 200 && roadmapLoaded.data.roadmap.target_career === 'Software & AI Engineering',
+    'saved AI career roadmap can be fetched again');
 } catch (e) {
   failed++; console.error('\nTEST CRASHED:', e);
 }

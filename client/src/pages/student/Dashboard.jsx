@@ -48,6 +48,7 @@ export default function StudentDashboard() {
             <Link to="/student/doubts" className="btn btn-primary">🤖 {t('askDoubt')}</Link>
             <Link to="/student/quiz" className="btn btn-secondary">📝 {t('quizzes')}</Link>
             <Link to="/student/planner" className="btn btn-secondary">📅 {t('planner')}</Link>
+            <Link to="/student/careers" className="btn btn-secondary">🧭 {t('careerGuides')}</Link>
             {user.college_id && <Link to="/student/classes" className="btn btn-secondary">🏫 {t('classes')}</Link>}
             <button onClick={previewReport} className="btn btn-secondary">👪 {t('previewReport')}</button>
           </div>

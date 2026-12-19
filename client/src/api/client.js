@@ -113,6 +113,19 @@ export const api = {
     generate: (b) => post('/planner/generate', b),           // -> { plan }
     me: () => get('/planner/me'),                            // -> { plan }
   },
+  careers: {
+    guides: (params = {}) => {
+      const qs = new URLSearchParams();
+      if (params.stream && params.stream !== 'all') qs.set('stream', params.stream);
+      if (params.stage && params.stage !== 'all') qs.set('stage', params.stage);
+      if (params.q && params.q.trim()) qs.set('q', params.q.trim());
+      const suffix = qs.toString() ? `?${qs.toString()}` : '';
+      return get(`/careers/guides${suffix}`);
+    },
+    guide: (id) => get(`/careers/guides/${encodeURIComponent(id)}`),
+    generateRoadmap: (b) => post('/careers/roadmap', b),
+    myRoadmap: () => get('/careers/roadmap/me'),
+  },
   insights: {
     me: () => get('/insights/me'),                           // -> { progress, weak_areas, alerts }
     reportPreview: (language) => post('/insights/me/report-preview', { language }), // -> { report }

@@ -264,6 +264,13 @@ CREATE TABLE IF NOT EXISTS study_plans (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS career_roadmaps (
+  student_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  id TEXT NOT NULL,
+  data TEXT NOT NULL,        -- JSON
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS notifications (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

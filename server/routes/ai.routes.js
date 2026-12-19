@@ -7,6 +7,7 @@ const quizzes = require('../controllers/quizzes');
 const planner = require('../controllers/planner');
 const insights = require('../controllers/insights');
 const notifications = require('../controllers/notifications');
+const careers = require('../controllers/careers');
 
 module.exports = ({ requireRole, requireCollege }) => {
   const r = express.Router();
@@ -33,6 +34,12 @@ module.exports = ({ requireRole, requireCollege }) => {
   // Insights
   r.get('/insights/me', student, h(insights.myInsights));
   r.post('/insights/me/report-preview', student, h(insights.reportPreview));
+
+  // Career guides & AI career roadmap (personal learning tool; available without college assignment)
+  r.get('/careers/guides', requireRole('student', 'professor', 'parent', 'admin'), h(careers.listGuides));
+  r.get('/careers/guides/:id', requireRole('student', 'professor', 'parent', 'admin'), h(careers.getGuide));
+  r.post('/careers/roadmap', student, h(careers.generateRoadmap));
+  r.get('/careers/roadmap/me', student, h(careers.myRoadmap));
 
   // Notifications (any logged-in role)
   r.get('/notifications', requireRole('student', 'professor', 'parent'), h(notifications.list));
