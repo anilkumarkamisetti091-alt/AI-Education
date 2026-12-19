@@ -12,6 +12,7 @@ import StudentDashboard from './pages/student/Dashboard.jsx';
 import DoubtSolver from './pages/student/DoubtSolver.jsx';
 import Quiz from './pages/student/Quiz.jsx';
 import Planner from './pages/student/Planner.jsx';
+import CareerGuides from './pages/student/CareerGuides.jsx';
 import DoubtInbox from './pages/professor/DoubtInbox.jsx';
 import CreateQuiz from './pages/professor/CreateQuiz.jsx';
 import ClassHub from './pages/ClassHub.jsx';
@@ -67,6 +68,7 @@ export default function App() {
             <Route path="doubts" element={<DoubtSolver />} />
             <Route path="quiz" element={<Quiz />} />
             <Route path="planner" element={<Planner />} />
+            <Route path="careers" element={<CareerGuides />} />
             <Route path="classes" element={<ClassHub />} />
             <Route path="safety" element={<SafetyReport />} />
             <Route path="fees" element={<StudentFees />} />

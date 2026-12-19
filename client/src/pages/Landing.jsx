@@ -7,7 +7,7 @@ export default function Landing() {
   const { t } = useLang();
   const { user } = useAuth();
   const professorPending = user?.role === 'professor' && !user.verified;
-  const features = [['🤖', 'f1t', 'f1d'], ['👩‍🏫', 'f2t', 'f2d'], ['🏫', 'f5t', 'f5d'], ['📝', 'f3t', 'f3d'], ['👪', 'f4t', 'f4d']];
+  const features = [['🤖', 'f1t', 'f1d'], ['👩‍🏫', 'f2t', 'f2d'], ['🏫', 'f5t', 'f5d'], ['📝', 'f3t', 'f3d'], ['🧭', 'f6t', 'f6d'], ['👪', 'f4t', 'f4d']];
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-indigo-50 to-white">
@@ -32,7 +32,7 @@ export default function Landing() {
         </Link>
       </section>
 
-      <section className="mx-auto grid max-w-6xl gap-4 px-4 pb-20 sm:grid-cols-2 lg:grid-cols-5">
+      <section className="mx-auto grid max-w-6xl gap-4 px-4 pb-20 sm:grid-cols-2 lg:grid-cols-3">
         {features.map(([icon, title, desc]) => (
           <div key={title} className="card text-center">
             <div className="text-4xl">{icon}</div>

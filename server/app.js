@@ -32,7 +32,7 @@ function createApp() {
     keyGenerator: (req) => req.user?.id || ipKeyGenerator(req.ip),
     standardHeaders: 'draft-7', legacyHeaders: false, message: msg('You are sending requests too fast. Please wait a minute.'),
   });
-  app.use(['/api/doubts', '/api/quizzes/generate', '/api/planner/generate', '/api/insights/me/report-preview'],
+  app.use(['/api/doubts', '/api/quizzes/generate', '/api/planner/generate', '/api/insights/me/report-preview', '/api/careers/roadmap'],
     (req, res, next) => (req.method === 'POST' ? aiLimiter(req, res, next) : next()));
 
   app.use('/api', require('./routes/core.routes')({ requireRole, requireCollege, requirePlatformAdmin, authLimiter })); // Person 3

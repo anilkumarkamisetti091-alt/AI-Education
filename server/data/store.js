@@ -287,6 +287,25 @@ module.exports = {
     return r ? { id: r.id, created_at: r.created_at, ...parse(r.data, {}) } : null;
   },
 
+  // =============== career roadmaps ===============
+  async saveCareerRoadmap(p) {
+    const id = nid('cr'); const created_at = now();
+    const data = {
+      student_id: p.student_id,
+      profile: p.profile,
+      language: p.language,
+      roadmap: p.roadmap,
+    };
+    db.prepare(`INSERT INTO career_roadmaps (student_id,id,data,created_at) VALUES (?,?,?,?)
+      ON CONFLICT(student_id) DO UPDATE SET id = excluded.id, data = excluded.data, created_at = excluded.created_at`)
+      .run(p.student_id, id, JSON.stringify(data), created_at);
+    return { id, created_at, ...data };
+  },
+  async getCareerRoadmap(studentId) {
+    const r = db.prepare('SELECT * FROM career_roadmaps WHERE student_id = ?').get(studentId);
+    return r ? { id: r.id, created_at: r.created_at, ...parse(r.data, {}) } : null;
+  },
+
   // =============== notifications ===============
   async addNotification(n) {
     const row = { id: nid('n'), user_id: n.user_id, type: n.type || null, message: n.message, ref_id: n.ref_id || null, created_at: now() };

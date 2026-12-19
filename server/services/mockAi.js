@@ -50,4 +50,36 @@ module.exports = {
 
   report: ({ studentName = 'your child', language = 'en' }) =>
     `[MOCK report in ${language}] ${studentName} studied well this week. Strong in Trigonometry; needs more practice in Quadratic Equations. Please encourage 20 minutes of daily practice.`,
+
+  careerRoadmap: ({ currentStage = 'after_12', stream = 'Science', interests = 'problem solving', targetCareer, language = 'en', weakTopics = [] }) => {
+    const primary = targetCareer || 'Software & AI Engineering';
+    const weakNote = weakTopics.length
+      ? `Strengthen ${weakTopics.slice(0, 2).join(' and ')} using EduConnect quizzes.`
+      : 'Use weekly EduConnect quizzes to check your core concepts.';
+    return {
+      summary: `[MOCK roadmap in ${language}] Based on your stage (${currentStage}), stream (${stream}), and interest in ${interests}, ${primary} is a strong direction to explore. Focus on steady fundamentals and one small hands-on project.`,
+      target_career: primary,
+      matches: [
+        {
+          title: primary,
+          fit_reason: `Aligns well with your ${stream} background and interest in ${interests}.`,
+          first_step: 'Explore the curated guide and list two core skills to start this week.',
+        },
+        {
+          title: 'Data Science & Analytics',
+          fit_reason: 'Combines structured thinking with real-world problem solving across industries.',
+          first_step: 'Try analyzing a simple spreadsheet dataset and write 3 observations.',
+        },
+      ],
+      phases: [
+        { phase: 'Next 30 Days', goal: 'Build clarity and fundamentals', actions: [weakNote, 'Read the full career guide and bookmark key entrance exams.'] },
+        { phase: 'Months 2–6', goal: 'Develop core skills', actions: ['Complete one beginner course or textbook module.', 'Practice weekly timed quizzes in your strongest and weakest subjects.'] },
+        { phase: 'Months 6–12', goal: 'Hands-on proof of work', actions: ['Build one small portfolio project or research brief.', 'Speak with a mentor, professor, or senior in this field.'] },
+        { phase: 'Next Academic Milestone', goal: 'Exams, applications, or internships', actions: ['Shortlist colleges, certifications, or internships matching your stream.', 'Follow a balanced 7-day study plan ahead of deadlines.'] },
+      ],
+      skills_to_build: ['Analytical problem solving', 'Clear written & spoken communication', 'Foundational subject mastery', 'Self-directed project execution'],
+      exams_and_degrees: ['Relevant national/state entrance exams (JEE / NEET / CUET / CLAT / CAT / GATE as applicable)', 'Accredited undergraduate degree or diploma matching your stream'],
+      tips: ['Focus on steady daily progress instead of cramming.', 'Keep one backup option in a related field.', 'Review weak topics before moving to advanced material.'],
+    };
+  },
 };

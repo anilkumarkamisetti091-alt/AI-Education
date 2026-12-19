@@ -44,6 +44,16 @@ const englishFallbackKeys = new Set([
   'professorAnalytics', 'professorAnalyticsNote', 'noProfessors', 'teachingClasses', 'studentsTaught',
   'studentProgressAverage', 'attendanceRecorded', 'assignmentsGraded', 'averageAssignmentGrade',
   'doubtsAnswered', 'averageResponseTime', 'resourcesShared',
+  'f6t', 'f6d', 'careerGuides', 'careerGuidesSubtitle', 'exploreGuides', 'aiCareerRoadmap',
+  'backToGuides', 'saveGuide', 'savedGuide', 'removeSavedGuide', 'savedOnly', 'buildMyRoadmap',
+  'demand', 'careerPathway', 'keySubjects', 'coreSkills', 'entranceExams', 'recommendedDegrees',
+  'careerRoles', 'projectIdeas', 'nextStepsWithEduConnect', 'suggestedFocus', 'careerToolsHint',
+  'practiceQuiz', 'planExamPrep', 'searchCareers', 'searchCareersPlaceholder', 'educationStage',
+  'allStages', 'allStreams', 'noCareerGuidesMatch', 'viewGuide', 'careerRoadmapHint',
+  'currentStreamSubjects', 'streamPlaceholder', 'yourInterests', 'interestsPlaceholder',
+  'yourStrengths', 'strengthsPlaceholder', 'targetCareerOptional', 'targetCareerPlaceholder',
+  'generateRoadmap', 'roadmapFor', 'yourCareerRoadmap', 'weakTopicsIncluded',
+  'recommendedMatches', 'actionTimeline', 'skillsToBuild', 'examsAndDegrees',
 ]);
 for (const [name, d] of Object.entries({ te, hi, ta, kn, ml, bn, mr, gu, pa, or })) {
   const missing = Object.keys(en).filter((k) => k !== 'appName' && !(k in d) && !englishFallbackKeys.has(k));
@@ -88,6 +98,14 @@ ok((await rejects(() => call('POST', `/quizzes/${quiz.id}/attempt`, { answers: [
 const { plan } = await call('POST', '/planner/generate', { subjects: [{ name: 'Maths', examDate: '2027-01-10' }], dailyHours: 3 }, S);
 ok(plan.days.length === 7, 'study plan has 7 days');
 ok((await call('GET', '/planner/me', null, S)).plan.days.length === 7, 'saved plan can be loaded again');
+
+const cg = await call('GET', '/careers/guides', null, S);
+ok(cg.guides.length >= 3 && cg.streams.length > 0 && cg.stages.length > 0, 'career guides catalog returned');
+ok((await call('GET', '/careers/guides?stream=healthcare', null, S)).guides.every((g) => g.stream === 'healthcare'), 'career guides filter by stream');
+ok((await call('GET', '/careers/guides/software-ai-engineering', null, S)).guide.title === 'Software & AI Engineering', 'single career guide returned');
+const cr = await call('POST', '/careers/roadmap', { currentStage: 'after_12', stream: 'MPC', interests: 'coding and math' }, S);
+ok(cr.roadmap.phases.length >= 2 && cr.roadmap.skills_to_build.length > 0, 'AI career roadmap generated');
+ok((await call('GET', '/careers/roadmap/me', null, S)).roadmap.target_career === cr.roadmap.target_career, 'saved career roadmap can be loaded again');
 
 const ins = await call('GET', '/insights/me', null, S);
 ok(ins.weak_areas.length > 0 && 'progress' in ins, 'insights: progress + weak areas');

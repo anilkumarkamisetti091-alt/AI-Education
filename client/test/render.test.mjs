@@ -13,7 +13,7 @@ const vite = await createServer({ plugins: [react()], server: { middlewareMode: 
 const { LanguageProvider } = await vite.ssrLoadModule('/src/context/LanguageContext.jsx');
 const { AuthProvider } = await vite.ssrLoadModule('/src/context/AuthContext.jsx');
 
-const pages = ['Landing', 'Login', 'Register', 'ForgotPassword', 'AccountSettings', 'student/Dashboard', 'student/DoubtSolver', 'student/Quiz', 'student/Planner',
+const pages = ['Landing', 'Login', 'Register', 'ForgotPassword', 'AccountSettings', 'student/Dashboard', 'student/DoubtSolver', 'student/Quiz', 'student/Planner', 'student/CareerGuides',
   'professor/DoubtInbox', 'professor/CreateQuiz', 'ClassHub', 'student/SafetyReport', 'student/Fees', 'SafetyReportQueue',
   'CommunicationsSettings', 'admin/Fees', 'admin/Cohorts', 'admin/ProfessorAnalytics',
   'parent/Dashboard', 'parent/LinkChild', 'AdminLogin', 'admin/Dashboard', 'admin/Users', 'admin/Applications', 'admin/Colleges'];

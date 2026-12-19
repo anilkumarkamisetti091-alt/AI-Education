@@ -6,7 +6,7 @@ import NotificationBell from './NotificationBell.jsx';
 import AccessibilityTools from './AccessibilityTools.jsx';
 
 const NAV = {
-  student: [['/student', 'dashboard', true], ['/student/doubts', 'doubts'], ['/student/quiz', 'quizzes'], ['/student/planner', 'planner'], ['/student/classes', 'classes'], ['/student/fees', 'fees'], ['/student/safety', 'safetyReports'], ['/student/settings', 'parentSharing']],
+  student: [['/student', 'dashboard', true], ['/student/doubts', 'doubts'], ['/student/quiz', 'quizzes'], ['/student/planner', 'planner'], ['/student/careers', 'careerGuides'], ['/student/classes', 'classes'], ['/student/fees', 'fees'], ['/student/safety', 'safetyReports'], ['/student/settings', 'parentSharing']],
   professor: [['/professor', 'inbox', true], ['/professor/quiz', 'createQuiz'], ['/professor/classes', 'classes'], ['/professor/safety', 'safetyInbox']],
   parent: [['/parent', 'dashboard', true], ['/parent/link', 'linkChild']],
   admin: [['/admin', 'adminDashboard', true], ['/admin/users', 'userManagement'], ['/admin/applications', 'applicationReview'], ['/admin/colleges', 'colleges'], ['/admin/cohorts', 'collegeCohorts'], ['/admin/fees', 'feeManagement'], ['/admin/professor-analytics', 'professorAnalytics'], ['/admin/safety', 'safetyInbox']],
