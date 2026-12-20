@@ -54,6 +54,16 @@ const englishFallbackKeys = new Set([
   'yourStrengths', 'strengthsPlaceholder', 'targetCareerOptional', 'targetCareerPlaceholder',
   'generateRoadmap', 'roadmapFor', 'yourCareerRoadmap', 'weakTopicsIncluded',
   'recommendedMatches', 'actionTimeline', 'skillsToBuild', 'examsAndDegrees',
+  'placements', 'placementsSubtitle', 'placementsProfessorOnlyNote', 'addPlacementRecord',
+  'editPlacementRecord', 'placementTotal', 'placementRate', 'avgPackageLpa', 'highestPackageLpa',
+  'placementStatus_placed', 'placementStatus_interviewing', 'placementStatus_offer_pending',
+  'placementStatus_higher_studies', 'placementStatus_not_placed', 'linkCollegeStudentOptional',
+  'manualEntry', 'studentNamePlaceholder', 'departmentPlaceholder', 'graduationYear',
+  'company', 'companyPlaceholder', 'jobRole', 'jobRolePlaceholder', 'packageLpa',
+  'placementDate', 'placementNotes', 'placementNotesPlaceholder', 'searchPlacements',
+  'searchPlacementsPlaceholder', 'allStatuses', 'allDepartments', 'allYears',
+  'noPlacementRecords', 'noPlacementMatches', 'placementAdded', 'placementUpdated',
+  'placementDeleted', 'confirmDeletePlacement', 'saveChanges', 'cancel', 'edit', 'delete', 'actions',
 ]);
 for (const [name, d] of Object.entries({ te, hi, ta, kn, ml, bn, mr, gu, pa, or })) {
   const missing = Object.keys(en).filter((k) => k !== 'appName' && !(k in d) && !englishFallbackKeys.has(k));
@@ -106,6 +116,17 @@ ok((await call('GET', '/careers/guides/software-ai-engineering', null, S)).guide
 const cr = await call('POST', '/careers/roadmap', { currentStage: 'after_12', stream: 'MPC', interests: 'coding and math' }, S);
 ok(cr.roadmap.phases.length >= 2 && cr.roadmap.skills_to_build.length > 0, 'AI career roadmap generated');
 ok((await call('GET', '/careers/roadmap/me', null, S)).roadmap.target_career === cr.roadmap.target_career, 'saved career roadmap can be loaded again');
+
+ok((await rejects(() => call('GET', '/placements', null, S)))?.status === 403, 'student cannot view college placements');
+ok((await rejects(() => call('POST', '/placements', { student_name: 'Ravi', department: 'CSE', graduation_year: '2026', status: 'placed' }, S)))?.status === 403, 'student cannot add college placements');
+ok((await rejects(() => call('GET', '/placements', null, PAR)))?.status === 403, 'parent cannot view college placements');
+const plCreated = await call('POST', '/placements', { student_name: 'Ravi', department: 'CSE', graduation_year: '2026', status: 'placed', company: 'Zoho', package_lpa: 8.5 }, P);
+ok(plCreated.record.company === 'Zoho', 'professor can create a placement record');
+const plList = await call('GET', '/placements', null, P);
+ok(plList.summary.placed === 1 && plList.summary.placement_rate === 100 && plList.summary.average_package_lpa === 8.5, 'professor sees placement summary');
+ok((await call('PUT', `/placements/${plCreated.record.id}`, { ...plCreated.record, status: 'offer_pending', package_lpa: null }, P)).record.status === 'offer_pending', 'professor can update a placement record');
+await call('DELETE', `/placements/${plCreated.record.id}`, {}, P);
+ok((await call('GET', '/placements', null, P)).records.length === 0, 'professor can delete a placement record');
 
 const ins = await call('GET', '/insights/me', null, S);
 ok(ins.weak_areas.length > 0 && 'progress' in ins, 'insights: progress + weak areas');

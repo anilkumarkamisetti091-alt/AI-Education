@@ -604,6 +604,125 @@ try {
   const roadmapLoaded = await call('GET', '/careers/roadmap/me', { token: careerToken });
   ok(roadmapLoaded.status === 200 && roadmapLoaded.data.roadmap.target_career === 'Software & AI Engineering',
     'saved AI career roadmap can be fetched again');
+
+  // ---------------------------------------------------------------- college placement status (professors only)
+  section('[Placements] Professor-only college placement status');
+  const plStudent = await registerAccount({
+    name: 'Placement Student', email: 'pl-student@college-one.test', password: 'secret1', role: 'student',
+  });
+  const plParent = await registerAccount({
+    name: 'Placement Parent', email: 'pl-parent@college-one.test', password: 'secret1', role: 'parent',
+  });
+  const plPendingProf = await registerAccount({
+    name: 'Pending Placement Prof', email: 'pl-pending@college-one.test', password: 'secret1', role: 'professor',
+  });
+  const plUnassignedProf = await registerAccount({
+    name: 'Unassigned Placement Prof', email: 'pl-unassigned@unconfigured.test', password: 'secret1', role: 'professor',
+  });
+  await store.updateUser(plUnassignedProf.data.user.id, { verified: true });
+  const plProfOneReg = await registerAccount({
+    name: 'Placement Prof One', email: 'pl-prof1@college-one.test', password: 'secret1', role: 'professor',
+  });
+  await store.updateUser(plProfOneReg.data.user.id, { verified: true });
+  const plProfOneToken = plProfOneReg.data.token;
+
+  const plProfTwoReg = await registerAccount({
+    name: 'Placement Prof Two', email: 'pl-prof2@college-two.test', password: 'secret1', role: 'professor',
+  });
+  await store.updateUser(plProfTwoReg.data.user.id, { verified: true });
+  const plProfTwoToken = plProfTwoReg.data.token;
+
+  const plOtherStudent = await registerAccount({
+    name: 'Other College Placement Student', email: 'pl-other-student@college-two.test', password: 'secret1', role: 'student',
+  });
+
+  ok((await call('GET', '/placements')).status === 401, 'placements require authentication');
+  ok((await call('GET', '/placements', { token: plStudent.data.token })).status === 403, 'student cannot view college placements');
+  ok((await call('POST', '/placements', {
+    token: plStudent.data.token,
+    body: { student_name: 'Nope', department: 'CSE', graduation_year: '2026', status: 'placed' },
+  })).status === 403, 'student cannot create placement records');
+  ok((await call('GET', '/placements', { token: plParent.data.token })).status === 403, 'parent cannot view college placements');
+  ok((await call('GET', '/placements', { token: adminToken })).status === 403, 'admin cannot access professor-only placements');
+  ok((await call('GET', '/placements', { token: plPendingProf.data.token })).status === 403, 'unverified professor cannot access placements');
+  ok((await call('GET', '/placements', { token: plUnassignedProf.data.token })).status === 403, 'unassigned professor cannot access placements');
+
+  ok((await call('POST', '/placements', {
+    token: plProfOneToken,
+    body: { student_id: plOtherStudent.data.user.id, department: 'CSE', graduation_year: '2026', status: 'placed' },
+  })).status === 400, 'professor cannot link a student from another college');
+  ok((await call('POST', '/placements', {
+    token: plProfOneToken,
+    body: { student_name: 'Bad Status', department: 'CSE', graduation_year: '2026', status: 'unknown' },
+  })).status === 400, 'invalid placement status is rejected');
+  ok((await call('POST', '/placements', {
+    token: plProfOneToken,
+    body: { student_name: 'Bad Package', department: 'CSE', graduation_year: '2026', status: 'placed', package_lpa: -2 },
+  })).status === 400, 'negative salary package is rejected');
+
+  const rec1 = await call('POST', '/placements', {
+    token: plProfOneToken,
+    body: {
+      student_id: plStudent.data.user.id,
+      department: 'CSE',
+      graduation_year: '2026',
+      status: 'placed',
+      company: 'Zoho',
+      role_title: 'Software Engineer',
+      package_lpa: 10,
+      placed_date: '2026-12-01',
+    },
+  });
+  ok(rec1.status === 201 && rec1.data.record.student_name === 'Placement Student',
+    'verified professor can create a placement record linked to a college student');
+
+  await call('POST', '/placements', {
+    token: plProfOneToken,
+    body: { student_name: 'Kiran Rao', department: 'ECE', graduation_year: '2026', status: 'interviewing', company: 'Infosys' },
+  });
+  await call('POST', '/placements', {
+    token: plProfOneToken,
+    body: { student_name: 'Meera Nair', department: 'CSE', graduation_year: '2026', status: 'higher_studies' },
+  });
+
+  const plListOne = await call('GET', '/placements', { token: plProfOneToken });
+  ok(plListOne.status === 200 && plListOne.data.summary.total === 3 && plListOne.data.summary.placed === 1 &&
+    plListOne.data.summary.placement_rate === 50 && plListOne.data.summary.average_package_lpa === 10 &&
+    plListOne.data.summary.highest_package_lpa === 10,
+  'placement summary computes eligible rate and package metrics accurately');
+
+  const plFiltered = await call('GET', '/placements?status=placed&department=CSE&q=Zoho', { token: plProfOneToken });
+  ok(plFiltered.status === 200 && plFiltered.data.records.length === 1 && plFiltered.data.records[0].id === rec1.data.record.id,
+    'placement records support status, department, and keyword filtering');
+
+  const plListTwo = await call('GET', '/placements', { token: plProfTwoToken });
+  ok(plListTwo.status === 200 && plListTwo.data.records.length === 0,
+    'placements are isolated per college');
+  ok((await call('PUT', `/placements/${rec1.data.record.id}`, {
+    token: plProfTwoToken,
+    body: { student_name: 'Hacked', department: 'CSE', graduation_year: '2026', status: 'not_placed' },
+  })).status === 404, 'professor from another college cannot update another college’s placement record');
+  ok((await call('DELETE', `/placements/${rec1.data.record.id}`, { token: plProfTwoToken })).status === 404,
+    'professor from another college cannot delete another college’s placement record');
+
+  ok((await call('PUT', `/placements/${rec1.data.record.id}`, {
+    token: plStudent.data.token,
+    body: { student_name: 'Hacked', department: 'CSE', graduation_year: '2026', status: 'not_placed' },
+  })).status === 403, 'student cannot update a placement record');
+  ok((await call('DELETE', `/placements/${rec1.data.record.id}`, { token: plStudent.data.token })).status === 403,
+    'student cannot delete a placement record');
+
+  const updatedRec = await call('PUT', `/placements/${rec1.data.record.id}`, {
+    token: plProfOneToken,
+    body: { student_name: 'Placement Student', department: 'CSE', graduation_year: '2026', status: 'placed', company: 'Zoho', package_lpa: 12 },
+  });
+  ok(updatedRec.status === 200 && updatedRec.data.record.package_lpa === 12,
+    'professor can update a placement record in their college');
+
+  ok((await call('DELETE', `/placements/${rec1.data.record.id}`, { token: plProfOneToken })).status === 204,
+    'professor can delete a placement record in their college');
+  ok((await call('GET', '/placements', { token: plProfOneToken })).data.summary.total === 2,
+    'deleted placement record is removed from college summary');
 } catch (e) {
   failed++; console.error('\nTEST CRASHED:', e);
 }

@@ -7,7 +7,7 @@ import AccessibilityTools from './AccessibilityTools.jsx';
 
 const NAV = {
   student: [['/student', 'dashboard', true], ['/student/doubts', 'doubts'], ['/student/quiz', 'quizzes'], ['/student/planner', 'planner'], ['/student/careers', 'careerGuides'], ['/student/classes', 'classes'], ['/student/fees', 'fees'], ['/student/safety', 'safetyReports'], ['/student/settings', 'parentSharing']],
-  professor: [['/professor', 'inbox', true], ['/professor/quiz', 'createQuiz'], ['/professor/classes', 'classes'], ['/professor/safety', 'safetyInbox']],
+  professor: [['/professor', 'inbox', true], ['/professor/quiz', 'createQuiz'], ['/professor/classes', 'classes'], ['/professor/placements', 'placements'], ['/professor/safety', 'safetyInbox']],
   parent: [['/parent', 'dashboard', true], ['/parent/link', 'linkChild']],
   admin: [['/admin', 'adminDashboard', true], ['/admin/users', 'userManagement'], ['/admin/applications', 'applicationReview'], ['/admin/colleges', 'colleges'], ['/admin/cohorts', 'collegeCohorts'], ['/admin/fees', 'feeManagement'], ['/admin/professor-analytics', 'professorAnalytics'], ['/admin/safety', 'safetyInbox']],
   collegeAdmin: [['/admin', 'adminDashboard', true], ['/admin/users', 'userManagement'], ['/admin/safety', 'safetyInbox']],
@@ -20,7 +20,7 @@ export default function Layout() {
   const pendingProfessor = user.role === 'professor' && !user.verified;
   const links = pendingProfessor ? [] : user.role === 'admin' && user.college_id ? NAV.collegeAdmin : NAV[user.role] || [];
   const visibleLinks = user.role !== 'admin' && !user.college_id
-    ? links.filter(([to]) => !['/student/classes', '/student/fees', '/student/settings', '/professor/classes', '/professor/safety', '/parent/link'].includes(to))
+    ? links.filter(([to]) => !['/student/classes', '/student/fees', '/student/settings', '/professor/classes', '/professor/placements', '/professor/safety', '/parent/link'].includes(to))
     : links;
 
   return (

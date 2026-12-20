@@ -10,6 +10,7 @@ const safetyReports = require('../controllers/safetyReports');
 const communications = require('../controllers/communications');
 const cohorts = require('../controllers/cohorts');
 const fees = require('../controllers/fees');
+const placements = require('../controllers/placements');
 
 module.exports = ({ requireRole, requireCollege, requirePlatformAdmin, authLimiter }) => {
   const r = express.Router();
@@ -55,6 +56,13 @@ module.exports = ({ requireRole, requireCollege, requirePlatformAdmin, authLimit
   r.get('/safety-reports/mine', requireRole('student'), h(safetyReports.mine));
   r.get('/safety-reports/inbox', requireRole('professor', 'admin'), h(safetyReports.inbox));
   r.put('/safety-reports/:id/status', requireRole('professor', 'admin'), h(safetyReports.updateStatus));
+
+  // ----- college placement status (verified professors only) -----
+  const professorWithCollege = [requireRole('professor'), requireCollege];
+  r.get('/placements', ...professorWithCollege, h(placements.list));
+  r.post('/placements', ...professorWithCollege, h(placements.create));
+  r.put('/placements/:id', ...professorWithCollege, h(placements.update));
+  r.delete('/placements/:id', ...professorWithCollege, h(placements.remove));
 
   // ----- parent portal -----
   r.post('/parent/link', requireRole('parent'), h(parent.link));

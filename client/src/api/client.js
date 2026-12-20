@@ -84,6 +84,12 @@ export const api = {
     attendance: (id, date) => get(`/classes/${encodeURIComponent(id)}/attendance${date ? `?date=${encodeURIComponent(date)}` : ''}`),
     markAttendance: (classId, studentId, body) => request('PUT', `/classes/${encodeURIComponent(classId)}/attendance/${encodeURIComponent(studentId)}`, body),
   },
+  placements: {
+    list: () => get('/placements'),
+    create: (body) => post('/placements', body),
+    update: (id, body) => request('PUT', `/placements/${encodeURIComponent(id)}`, body),
+    remove: (id) => request('DELETE', `/placements/${encodeURIComponent(id)}`),
+  },
   safetyReports: {
     create: (body) => post('/safety-reports', body),
     mine: () => get('/safety-reports/mine'),
