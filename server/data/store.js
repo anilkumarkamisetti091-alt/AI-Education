@@ -643,6 +643,63 @@ module.exports = {
     return this.getSafetyReport(id);
   },
 
+  // =============== college placement status (professors only) ===============
+  async listCollegeStudents(collegeId) {
+    return db.prepare(`SELECT id, name, email FROM users
+      WHERE role = 'student' AND college_id = ? AND active = 1 ORDER BY name`).all(collegeId);
+  },
+  async listPlacementsByCollege(collegeId) {
+    return db.prepare(`SELECT p.*, u.name AS updated_by_name
+      FROM placement_records p
+      LEFT JOIN users u ON u.id = p.updated_by
+      WHERE p.college_id = ?
+      ORDER BY p.updated_at DESC, p.created_at DESC`).all(collegeId);
+  },
+  async getPlacement(id) {
+    return db.prepare(`SELECT p.*, u.name AS updated_by_name
+      FROM placement_records p
+      LEFT JOIN users u ON u.id = p.updated_by
+      WHERE p.id = ?`).get(id) || null;
+  },
+  async createPlacement(record) {
+    const ts = now();
+    const row = {
+      id: nid('plm'),
+      college_id: record.college_id,
+      student_id: record.student_id || null,
+      student_name: record.student_name,
+      student_email: record.student_email || null,
+      department: record.department,
+      graduation_year: record.graduation_year,
+      status: record.status,
+      company: record.company || null,
+      role_title: record.role_title || null,
+      package_lpa: record.package_lpa ?? null,
+      placed_date: record.placed_date || null,
+      notes: record.notes || null,
+      updated_by: record.updated_by || null,
+      created_at: ts,
+      updated_at: ts,
+    };
+    db.prepare(`INSERT INTO placement_records
+      (id,college_id,student_id,student_name,student_email,department,graduation_year,status,company,role_title,package_lpa,placed_date,notes,updated_by,created_at,updated_at)
+      VALUES (@id,@college_id,@student_id,@student_name,@student_email,@department,@graduation_year,@status,@company,@role_title,@package_lpa,@placed_date,@notes,@updated_by,@created_at,@updated_at)`).run(row);
+    return this.getPlacement(row.id);
+  },
+  async updatePlacement(id, collegeId, patch) {
+    const allowed = ['student_id', 'student_name', 'student_email', 'department', 'graduation_year', 'status', 'company', 'role_title', 'package_lpa', 'placed_date', 'notes', 'updated_by'];
+    const keys = Object.keys(patch).filter((k) => allowed.includes(k));
+    if (!keys.length) return this.getPlacement(id);
+    const set = [...keys.map((k) => `${k} = @${k}`), 'updated_at = @updated_at'].join(', ');
+    const params = { id, college_id: collegeId, updated_at: now() };
+    for (const k of keys) params[k] = patch[k];
+    const result = db.prepare(`UPDATE placement_records SET ${set} WHERE id = @id AND college_id = @college_id`).run(params);
+    return result.changes ? this.getPlacement(id) : null;
+  },
+  async deletePlacement(id, collegeId) {
+    return db.prepare('DELETE FROM placement_records WHERE id = ? AND college_id = ?').run(id, collegeId).changes > 0;
+  },
+
   // =============== automation ===============
   async saveReport(r) {
     const row = { id: nid('rp'), student_id: r.student_id, language: r.language, text: r.text, created_at: now() };

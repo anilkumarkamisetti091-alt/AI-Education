@@ -271,6 +271,26 @@ CREATE TABLE IF NOT EXISTS career_roadmaps (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS placement_records (
+  id TEXT PRIMARY KEY,
+  college_id TEXT NOT NULL REFERENCES colleges(id) ON DELETE CASCADE,
+  student_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  student_name TEXT NOT NULL,
+  student_email TEXT,
+  department TEXT NOT NULL,
+  graduation_year TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'not_placed' CHECK (status IN ('placed','interviewing','offer_pending','higher_studies','not_placed')),
+  company TEXT,
+  role_title TEXT,
+  package_lpa REAL,
+  placed_date TEXT,
+  notes TEXT,
+  updated_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_placement_records_college ON placement_records(college_id, graduation_year, status);
+
 CREATE TABLE IF NOT EXISTS notifications (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

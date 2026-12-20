@@ -14,7 +14,7 @@ const db = {
     { id: 'p1', name: 'Dr. Lakshmi', email: 'professor@demo.com', role: 'professor', language: 'te' },
     { id: 'par1', name: 'Suresh', email: 'parent@demo.com', role: 'parent', language: 'te', children: ['s1'] },
   ],
-  doubts: [], replies: [], quizzes: [], notifications: [], plans: {}, careerRoadmaps: {},
+  doubts: [], replies: [], quizzes: [], notifications: [], plans: {}, careerRoadmaps: {}, placements: [],
   links: [], // { id, parent_id, student_id, status }
   attempts: [
     { student_id: 's1', percent: 80, topic_results: { Trigonometry: { correct: 2, total: 2 }, 'Quadratic Equations': { correct: 2, total: 3 } }, created_at: ago(6) },
@@ -280,6 +280,56 @@ const routes = [
   ['GET', /^\/careers\/roadmap\/me$/, ({ user }) => {
     if (!db.careerRoadmaps[user.id]) throw fail(404, 'No career roadmap yet');
     return db.careerRoadmaps[user.id];
+  }],
+
+  ['GET', /^\/placements$/, ({ user }) => {
+    if (user.role !== 'professor') throw fail(403, 'Not allowed for your role');
+    const records = [...db.placements];
+    const placed = records.filter((r) => r.status === 'placed');
+    const pkgs = placed.map((r) => Number(r.package_lpa)).filter((n) => n > 0);
+    const higher = records.filter((r) => r.status === 'higher_studies').length;
+    const eligible = records.length - higher;
+    return {
+      college: { id: 'mock-college', name: 'Demo College' },
+      summary: {
+        total: records.length,
+        placed: placed.length,
+        interviewing: records.filter((r) => r.status === 'interviewing').length,
+        offer_pending: records.filter((r) => r.status === 'offer_pending').length,
+        higher_studies: higher,
+        not_placed: records.filter((r) => r.status === 'not_placed').length,
+        placement_rate: eligible > 0 ? Math.round((placed.length / eligible) * 100) : 0,
+        average_package_lpa: pkgs.length ? Math.round((pkgs.reduce((a, b) => a + b, 0) / pkgs.length) * 100) / 100 : null,
+        highest_package_lpa: pkgs.length ? Math.max(...pkgs) : null,
+      },
+      records,
+      students: db.users.filter((u) => u.role === 'student').map(({ id: sid, name, email }) => ({ id: sid, name, email })),
+      filters: {
+        departments: [...new Set(records.map((r) => r.department))].sort(),
+        years: [...new Set(records.map((r) => r.graduation_year))].sort((a, b) => b.localeCompare(a)),
+      },
+    };
+  }],
+  ['POST', /^\/placements$/, ({ user, body }) => {
+    if (user.role !== 'professor') throw fail(403, 'Not allowed for your role');
+    if (!String(body.student_name || '').trim() || !String(body.department || '').trim()) throw fail(400, 'Student name and department are required');
+    const record = { id: id('plm'), ...body, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+    db.placements.unshift(record);
+    return { record };
+  }],
+  ['PUT', /^\/placements\/([^/]+)$/, ({ user, params, body }) => {
+    if (user.role !== 'professor') throw fail(403, 'Not allowed for your role');
+    const existing = db.placements.find((r) => r.id === params[0]);
+    if (!existing) throw fail(404, 'Placement record not found');
+    Object.assign(existing, body, { updated_at: new Date().toISOString() });
+    return { record: existing };
+  }],
+  ['DELETE', /^\/placements\/([^/]+)$/, ({ user, params }) => {
+    if (user.role !== 'professor') throw fail(403, 'Not allowed for your role');
+    const idx = db.placements.findIndex((r) => r.id === params[0]);
+    if (idx < 0) throw fail(404, 'Placement record not found');
+    db.placements.splice(idx, 1);
+    return {};
   }],
 
   ['GET', /^\/insights\/me$/, ({ user }) => insightsFor(user.id)],

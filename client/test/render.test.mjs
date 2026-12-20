@@ -14,7 +14,7 @@ const { LanguageProvider } = await vite.ssrLoadModule('/src/context/LanguageCont
 const { AuthProvider } = await vite.ssrLoadModule('/src/context/AuthContext.jsx');
 
 const pages = ['Landing', 'Login', 'Register', 'ForgotPassword', 'AccountSettings', 'student/Dashboard', 'student/DoubtSolver', 'student/Quiz', 'student/Planner', 'student/CareerGuides',
-  'professor/DoubtInbox', 'professor/CreateQuiz', 'ClassHub', 'student/SafetyReport', 'student/Fees', 'SafetyReportQueue',
+  'professor/DoubtInbox', 'professor/CreateQuiz', 'professor/Placements', 'ClassHub', 'student/SafetyReport', 'student/Fees', 'SafetyReportQueue',
   'CommunicationsSettings', 'admin/Fees', 'admin/Cohorts', 'admin/ProfessorAnalytics',
   'parent/Dashboard', 'parent/LinkChild', 'AdminLogin', 'admin/Dashboard', 'admin/Users', 'admin/Applications', 'admin/Colleges'];
 let failed = 0;
@@ -44,8 +44,8 @@ try {
 try {
   const Layout = (await vite.ssrLoadModule('/src/components/Layout.jsx')).default;
   const html = renderToString(h(LanguageProvider, null, h(AuthProvider, null, h(StaticRouter, { location: '/student' }, h(Layout)))));
-  if (!html.includes('Your account is active. Personal learning is available now') || html.includes('/student/classes')) {
-    throw new Error('unassigned student should see the college-pending notice and no class navigation');
+  if (!html.includes('Your account is active. Personal learning is available now') || html.includes('/student/classes') || html.includes('/professor/placements')) {
+    throw new Error('unassigned student should see the college-pending notice and no class/placement navigation');
   }
   console.log(`  ✓ Layout (${html.length} chars)`);
 } catch (e) { failed++; console.log(`  ✗ Layout: ${e.message}`); }
