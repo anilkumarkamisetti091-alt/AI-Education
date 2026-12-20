@@ -24,7 +24,7 @@ services:
       - key: ALLOW_DEV_HEADER
         value: "0"
       - key: ALLOW_PUBLIC_ADMIN_REGISTRATION
-        value: "1"
+        value: "0"
       - key: ID_DOCUMENT_SECRET
         generateValue: true
       - key: AUTO_VERIFY_PROFESSORS
