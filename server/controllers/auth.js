@@ -7,6 +7,7 @@ const { httpError, normLang } = require('../services/utils');
 const { isValidEmail, hasMailDomain } = require('../services/validation');
 const { sendAuthEmail, isAuthEmailConfigured } = require('../services/notify');
 const { encryptImage } = require('../services/adminDocuments');
+const { scanIdCard } = require('../services/idCardScanner');
 
 const PUBLIC_ROLES = ['student', 'professor', 'parent'];
 const CODE_TTL_MS = 10 * 60 * 1000;
@@ -83,12 +84,15 @@ exports.register = async (req, res) => {
   if (!isValidEmail(email)) throw httpError(400, 'Enter a valid email address');
   if (!(await hasMailDomain(email))) throw httpError(400, 'Email domain cannot receive email');
   const college = await store.getCollegeByEmailDomain(email.slice(email.lastIndexOf('@') + 1));
+  const requestedCollegeId = req.body.college_id ? String(req.body.college_id).trim() : '';
+  const selectedCollege = requestedCollegeId
+    ? (await store.listColleges()).find((c) => c.id === requestedCollegeId && c.active) || null
+    : null;
   if (password.length < 6) throw httpError(400, 'Password must be at least 6 characters');
   if (role === 'admin') {
     if (process.env.ALLOW_PUBLIC_ADMIN_REGISTRATION !== '1') {
       throw httpError(403, 'Public administrator registration is disabled');
     }
-    if (!college) throw httpError(400, 'Administrator registration requires an approved college email domain');
     if (password.length < 12) throw httpError(400, 'Administrator password must be at least 12 characters');
     if (!req.body.id_image) throw httpError(400, 'A college ID image is required for administrator registration');
   } else if (!PUBLIC_ROLES.includes(role)) {
@@ -98,9 +102,16 @@ exports.register = async (req, res) => {
 
   let adminIdImage = null;
   let adminAuthorityImage = null;
+  let adminScanReport = null;
   if (role === 'admin') {
     adminIdImage = encryptImage(req.body.id_image);
     adminAuthorityImage = req.body.authority_image ? encryptImage(req.body.authority_image) : null;
+    adminScanReport = await scanIdCard({
+      dataUrl: req.body.id_image,
+      applicantName: name,
+      applicantEmail: email,
+      collegeName: selectedCollege?.name || college?.name || null,
+    });
   }
 
   const user = await store.createUser({
@@ -116,20 +127,27 @@ exports.register = async (req, res) => {
       process.env.AUTO_VERIFY_PROFESSORS === '1',
     email_verified: true,
   });
+  let adminApplication = null;
   if (role === 'admin') {
-    await store.saveAdminApplication({
+    adminApplication = await store.saveAdminApplication({
       user_id: user.id,
-      college_id: college.id,
+      college_id: college?.id || null,
       id_image: adminIdImage,
       authority_image: adminAuthorityImage,
+      scan_report: adminScanReport,
     });
   }
-  res.status(201).json({ token: signToken(user), user: safeUser(user) });
+  res.status(201).json({
+    token: signToken(user),
+    user: safeUser(user),
+    ...(adminApplication ? { admin_application: adminApplication } : {}),
+  });
 };
 
-// POST /auth/login   { email, password }
+// POST /auth/login   { email, password, college_id? }
 exports.login = async (req, res) => {
   const email = String(req.body.email || '').trim().toLowerCase();
+  const requestedCollegeId = req.body.college_id ? String(req.body.college_id).trim() : '';
   const user = await store.getUserByEmail(email);
   const requestedRole = req.body.role;
   // same message for "no such email" and "wrong password" so attackers learn nothing
@@ -138,16 +156,40 @@ exports.login = async (req, res) => {
       (requestedRole !== undefined && requestedRole !== user.role)) {
     throw httpError(401, 'Invalid email or password');
   }
-  res.json({ token: signToken(user), user: safeUser(user) });
+  let currentUser = user;
+  if (requestedCollegeId) {
+    const selectedCollege = (await store.listColleges()).find((c) => c.id === requestedCollegeId && c.active);
+    if (!selectedCollege) throw httpError(400, 'Selected college was not found');
+    if (currentUser.college_id && currentUser.college_id !== selectedCollege.id) {
+      throw httpError(401, 'Selected college does not match this account');
+    }
+    const emailDomain = email.slice(email.lastIndexOf('@') + 1);
+    if (!currentUser.college_id && emailDomain === selectedCollege.email_domain.toLowerCase()) {
+      const assigned = await store.assignUserToCollege(currentUser.id, selectedCollege.id);
+      if (assigned && assigned !== false) currentUser = assigned;
+    }
+  }
+  const adminApplication = await store.getAdminApplicationByUser(currentUser.id);
+  res.json({
+    token: signToken(currentUser),
+    user: safeUser(currentUser),
+    ...(adminApplication ? { admin_application_status: adminApplication.status } : {}),
+  });
 };
 
-// POST /auth/admin-login { email, password }
+// POST /auth/admin-login { email, password, college_id? }
 exports.adminLogin = async (req, res) => {
   const email = String(req.body.email || '').trim().toLowerCase();
+  const requestedCollegeId = req.body.college_id ? String(req.body.college_id).trim() : '';
   const user = await store.getUserByEmail(email);
   if (!user || user.role !== 'admin' || !user.active ||
       !(await bcrypt.compare(String(req.body.password || ''), user.password_hash))) {
     throw httpError(401, 'Invalid administrator email or password');
+  }
+  if (requestedCollegeId && user.college_id) {
+    if (user.college_id !== requestedCollegeId) {
+      throw httpError(401, 'Selected college does not match this administrator account');
+    }
   }
   res.json({ token: signToken(user), user: safeUser(user) });
 };
@@ -190,7 +232,11 @@ exports.confirmPasswordReset = async (req, res) => {
 // GET /auth/me
 exports.me = async (req, res) => {
   if (!req.user) throw httpError(401, 'Please log in');
-  res.json({ user: req.user });
+  const adminApplication = req.user.role !== 'admin' ? await store.getAdminApplicationByUser(req.user.id) : null;
+  res.json({
+    user: req.user,
+    ...(adminApplication ? { admin_application_status: adminApplication.status } : {}),
+  });
 };
 
 // DELETE /profile/account { password }

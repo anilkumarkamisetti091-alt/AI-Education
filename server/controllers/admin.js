@@ -4,6 +4,7 @@ const { runWeeklyReports, runAlerts, runFeeReminders } = require('../services/au
 const { httpError } = require('../services/utils');
 const { isValidEmail, hasMailDomain } = require('../services/validation');
 const { encryptImage, decryptImage } = require('../services/adminDocuments');
+const { scanIdCard } = require('../services/idCardScanner');
 
 const isPlatformAdmin = (user) => user.role === 'admin' && !user.college_id;
 
@@ -17,8 +18,22 @@ exports.professors = async (req, res) => {
   const all = req.user.college_id
     ? (await store.listUsersForCollege(req.user.college_id)).filter((user) => user.role === 'professor')
     : await store.listUsersByRole('professor');
+  const colleges = await store.listColleges();
+  const collegeNames = new Map(colleges.map((college) => [college.id, college.name]));
   const list = all.filter((p) => status === 'all' || (status === 'verified' ? p.verified : !p.verified));
-  res.json({ professors: list.map((p) => ({ id: p.id, name: p.name, email: p.email, subjects: p.subjects, verified: p.verified, created_at: p.created_at })) });
+  res.json({
+    professors: list.map((p) => ({
+      id: p.id, name: p.name, email: p.email, subjects: p.subjects,
+      verified: p.verified, active: p.active, college_id: p.college_id || null,
+      college_name: collegeNames.get(p.college_id) || null, created_at: p.created_at,
+    })),
+  });
+};
+
+// GET /admin/student-reports
+exports.studentReports = async (req, res) => {
+  const reports = await store.listStudentReports(req.user.college_id || null);
+  res.json({ students: reports });
 };
 
 // POST /admin/professors/:id/verify
@@ -80,6 +95,13 @@ exports.deleteManagedUser = async (req, res) => {
   res.status(204).end();
 };
 
+exports.publicColleges = async (_req, res) => {
+  const colleges = (await store.listColleges())
+    .filter((college) => college.active)
+    .map(({ id, name, email_domain }) => ({ id, name, email_domain }));
+  res.json({ colleges });
+};
+
 exports.colleges = async (req, res) => {
   requirePlatformAdmin(req.user);
   res.json({ colleges: await store.listColleges() });
@@ -122,18 +144,30 @@ exports.myAdminApplication = async (req, res) => {
 
 exports.submitAdminApplication = async (req, res) => {
   if (req.user.role === 'admin') throw httpError(409, 'This account is already an administrator');
-  if (!req.user.active || !req.user.college_id) {
-    throw httpError(403, 'An active account associated with an approved college is required');
+  if (!req.user.active) {
+    throw httpError(403, 'An active account is required');
   }
   const existing = await store.getAdminApplicationByUser(req.user.id);
   if (existing?.status === 'pending') throw httpError(409, 'Your administrator application is already being reviewed');
   const idImage = encryptImage(req.body?.id_image);
   const authorityImage = req.body?.authority_image ? encryptImage(req.body.authority_image) : null;
+  let collegeName = null;
+  if (req.user.college_id) {
+    const colleges = await store.listColleges();
+    collegeName = colleges.find((c) => c.id === req.user.college_id)?.name || null;
+  }
+  const scanReport = await scanIdCard({
+    dataUrl: req.body.id_image,
+    applicantName: req.user.name,
+    applicantEmail: req.user.email,
+    collegeName,
+  });
   const application = await store.saveAdminApplication({
     user_id: req.user.id,
-    college_id: req.user.college_id,
+    college_id: req.user.college_id || null,
     id_image: idImage,
     authority_image: authorityImage,
+    scan_report: scanReport,
   });
   res.status(201).json({ application });
 };
@@ -143,11 +177,19 @@ exports.reviewAdminApplication = async (req, res) => {
   const decision = req.body?.decision;
   if (!['approve', 'reject'].includes(decision)) throw httpError(400, 'Decision must be approve or reject');
   const reviewNote = String(req.body?.review_note || '').trim().slice(0, 500) || null;
+  const assignCollegeId = req.body?.college_id ? String(req.body.college_id).trim() : null;
   const application = await store.decideAdminApplication(req.params.id, {
     approved: decision === 'approve',
     reviewed_by: req.user.id,
     review_note: reviewNote,
+    assign_college_id: assignCollegeId,
   });
+  if (application === 'COLLEGE_REQUIRED') {
+    throw httpError(400, 'Select a college to assign before approving this administrator application');
+  }
+  if (application === 'COLLEGE_NOT_FOUND') {
+    throw httpError(404, 'Selected college was not found');
+  }
   if (!application) throw httpError(409, 'This application is no longer available for review');
   await store.addNotification({
     user_id: application.user_id,

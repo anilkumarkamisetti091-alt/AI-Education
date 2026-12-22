@@ -22,6 +22,7 @@ export default {
   collegeEmailDomain: 'Official email domain',
   collegeDomainHelp: 'Adding this domain also associates existing unassigned accounts that use it. New accounts with this domain are assigned automatically.',
   applicationReview: 'Administrator applications',
+  studentReports: 'Student reports',
   noApplications: 'No pending administrator applications.',
   idImageUnavailable: 'ID image unavailable',
   reviewNote: 'Review note (optional)',

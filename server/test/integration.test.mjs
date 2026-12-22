@@ -4,6 +4,7 @@ process.env.AI_MOCK = '1';
 process.env.JWT_SECRET = 'test-secret';
 process.env.ID_DOCUMENT_SECRET = '0123456789abcdef'.repeat(4);
 process.env.ENABLE_CRON = '0';
+process.env.ALLOW_PUBLIC_ADMIN_REGISTRATION = '1';
 delete process.env.ALLOW_DEV_HEADER;
 delete process.env.AUTO_VERIFY_PROFESSORS;
 delete process.env.AUTO_APPROVE_LINKS;
@@ -118,8 +119,8 @@ try {
     'an unassigned account can sign in and use personal learning features');
   ok((await call('GET', '/classes', { token: outsideCollege.data.token })).status === 403,
     'an unassigned account cannot access college classes');
-  ok((await call('POST', '/admin/application', { token: outsideCollege.data.token, body: {} })).status === 403,
-    'an unassigned account cannot apply for college administrator access');
+  ok((await call('POST', '/admin/application', { token: outsideCollege.data.token, body: {} })).status === 400,
+    'administrator application still requires a valid uploaded ID image');
   const unassignedDoubt = await call('POST', '/doubts', {
     token: outsideCollege.data.token, body: { question: 'How do I factor x squared minus 9?' },
   });
@@ -569,6 +570,76 @@ try {
   })).status === 200, 'platform owner can reject an unverified administrator application');
   ok((await store.getAdminApplication(rejectedApplication.data.application.id)).id_image_ciphertext === null,
     'rejected application ID image is deleted immediately');
+
+  const unassignedAdminCandidate = await call('POST', '/auth/register', {
+    body: {
+      name: 'Unassigned Admin',
+      email: 'new-admin@unconfigured.test',
+      password: 'VerySecurePassword123',
+      role: 'admin',
+      college_id: primaryCollege.id,
+      id_image: png,
+    },
+  });
+  ok(unassignedAdminCandidate.status === 201 &&
+      unassignedAdminCandidate.data.user.role === 'student' &&
+      unassignedAdminCandidate.data.admin_application?.status === 'pending' &&
+      unassignedAdminCandidate.data.admin_application?.scan_report?.requires_owner_approval === true &&
+      unassignedAdminCandidate.data.admin_application?.scan_report?.checks?.college_match !== 'unassigned',
+    'admin registration works without a pre-configured college domain and saves a scan report for review');
+  const unassignedAppId = unassignedAdminCandidate.data.admin_application.id;
+  ok((await call('PUT', `/admin/applications/${unassignedAppId}`, {
+    token: adminToken, body: { decision: 'approve' },
+  })).status === 400, 'approving an unassigned admin application requires choosing a college');
+  ok((await call('PUT', `/admin/applications/${unassignedAppId}`, {
+    token: adminToken, body: { decision: 'approve', college_id: primaryCollege.id },
+  })).status === 200, 'platform owner can approve an unassigned admin application by assigning a college');
+
+  const publicColleges = await call('GET', '/colleges');
+  ok(publicColleges.status === 200 && publicColleges.data.colleges.some((c) => c.id === primaryCollege.id),
+    'public /colleges endpoint lists active colleges for login selection');
+  ok((await call('POST', '/auth/login', {
+    body: { email: 'anil@test.com', password: 'secret1', college_id: primaryCollege.id },
+  })).status === 200, 'login accepts matching selected college');
+  ok((await call('POST', '/auth/login', {
+    body: { email: 'anil@test.com', password: 'secret1', college_id: otherCollege.id },
+  })).status === 401, 'login rejects mismatched selected college');
+  ok((await call('POST', '/auth/admin-login', {
+    body: { email: adminCandidate.data.user.email, password: 'secret1', college_id: otherCollege.id },
+  })).status === 401, 'college admin login rejects mismatched selected college');
+  ok((await call('POST', '/auth/admin-login', {
+    body: { email: adminCandidate.data.user.email, password: 'secret1', college_id: primaryCollege.id },
+  })).status === 200, 'college admin login accepts matching selected college');
+  ok((await call('POST', '/auth/admin-login', {
+    body: { email: 'admin@demo.com', password: 'demo1234', college_id: primaryCollege.id },
+  })).status === 200, 'platform owner can still sign in regardless of selected college');
+
+  ok((await call('GET', '/admin/student-reports', { token: anilToken })).status === 403,
+    'students cannot access administrator student reports');
+  const collegeStudentReports = await call('GET', '/admin/student-reports', { token: collegeAdminLogin.data.token });
+  ok(collegeStudentReports.status === 200 &&
+      collegeStudentReports.data.students.every((student) => student.college_id === primaryCollege.id),
+    'college administrator sees only student reports for their own college');
+  const allStudentReports = await call('GET', '/admin/student-reports', { token: adminToken });
+  ok(allStudentReports.status === 200 &&
+      allStudentReports.data.students.some((student) => student.id === otherCollegeStudent.data.user.id),
+    'platform administrator sees student reports across all colleges');
+  const pendingAdminAppCandidate = await call('POST', '/auth/register', {
+    body: {
+      name: 'Pending Admin User',
+      email: 'pending-admin-check@unconfigured.test',
+      password: 'VerySecurePassword123',
+      role: 'admin',
+      id_image: png,
+    },
+  });
+  const pendingAdminLogin = await call('POST', '/auth/login', {
+    body: { email: 'pending-admin-check@unconfigured.test', password: 'VerySecurePassword123' },
+  });
+  ok(pendingAdminAppCandidate.status === 201 &&
+      pendingAdminLogin.status === 200 &&
+      pendingAdminLogin.data.admin_application_status === 'pending',
+    'pending administrator applicant receives pending status on login so UI keeps them off the student dashboard');
 
   const accountToDelete = await registerAccount({
     name: 'Managed Student', email: 'managed-student@college-one.test', password: 'secret1', role: 'student',

@@ -18,6 +18,7 @@ import CreateQuiz from './pages/professor/CreateQuiz.jsx';
 import Placements from './pages/professor/Placements.jsx';
 import ClassHub from './pages/ClassHub.jsx';
 import AdminDashboard from './pages/admin/Dashboard.jsx';
+import AdminStudentReports from './pages/admin/StudentReports.jsx';
 import AdminUsers from './pages/admin/Users.jsx';
 import AdminApplications from './pages/admin/Applications.jsx';
 import AdminColleges from './pages/admin/Colleges.jsx';
@@ -41,8 +42,12 @@ function StartOnLanding({ children }) {
   const navigate = useNavigate();
 
   useEffect(() => {
+    let hasSession = false;
+    try {
+      hasSession = Boolean(JSON.parse(localStorage.getItem('ec_session') || 'null')?.token);
+    } catch { hasSession = false; }
     const entryRoutes = ['/', '/login', '/admin/login', '/register', '/forgot-password', '/account'];
-    if (!entryRoutes.includes(location.pathname)) {
+    if (!hasSession && !entryRoutes.includes(location.pathname)) {
       navigate('/', { replace: true });
     }
   }, []);
@@ -91,6 +96,7 @@ export default function App() {
 
           <Route path="/admin" element={area('admin')}>
             <Route index element={<AdminDashboard />} />
+            <Route path="student-reports" element={<AdminStudentReports />} />
             <Route path="users" element={<AdminUsers />} />
             <Route path="applications" element={<AdminApplications />} />
             <Route path="colleges" element={<AdminColleges />} />

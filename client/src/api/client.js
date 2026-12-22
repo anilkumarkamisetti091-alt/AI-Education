@@ -41,6 +41,9 @@ const get = (p) => request('GET', p);
 const post = (p, b) => request('POST', p, b || {});
 
 export const api = {
+  colleges: {
+    list: () => get('/colleges'),
+  },
   auth: {
     login: (b) => post('/auth/login', b),
     adminLogin: (b) => post('/auth/admin-login', b),
@@ -156,6 +159,8 @@ export const api = {
     assignUserCollege: (id, college_id) => request('PUT', `/admin/users/${encodeURIComponent(id)}/college`, { college_id }),
     deleteUser: (id) => request('DELETE', `/admin/users/${encodeURIComponent(id)}`),
     professors: () => get('/admin/professors?status=pending'),
+    allProfessors: (status = 'all') => get(`/admin/professors?status=${encodeURIComponent(status)}`),
+    studentReports: () => get('/admin/student-reports'),
     verifyProfessor: (id) => post(`/admin/professors/${encodeURIComponent(id)}/verify`),
     professorAnalytics: () => get('/admin/professor-analytics'),
     colleges: () => get('/admin/colleges'),

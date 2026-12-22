@@ -20,7 +20,8 @@ module.exports = ({ requireRole, requireCollege, requirePlatformAdmin, authLimit
     next();
   };
 
-  // ----- auth (public) -----
+  // ----- auth & colleges (public) -----
+  r.get('/colleges', h(admin.publicColleges));
   r.post('/auth/register', authLimiter, h(auth.register));
   r.post('/auth/login', authLimiter, h(auth.login));
   r.post('/auth/admin-login', authLimiter, h(auth.adminLogin));
@@ -86,6 +87,7 @@ module.exports = ({ requireRole, requireCollege, requirePlatformAdmin, authLimit
   r.delete('/admin/users/:id', adminOnly, h(admin.deleteManagedUser));
   r.get('/admin/professors', adminOnly, h(admin.professors));
   r.post('/admin/professors/:id/verify', adminOnly, h(admin.verify));
+  r.get('/admin/student-reports', adminOnly, h(admin.studentReports));
   r.get('/admin/colleges', adminOnly, requirePlatformAdmin, h(admin.colleges));
   r.post('/admin/colleges', adminOnly, requirePlatformAdmin, h(admin.createCollege));
   r.get('/admin/applications', adminOnly, requirePlatformAdmin, h(admin.adminApplications));

@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
 import { ErrorBox, Spinner } from '../../components/ui.jsx';
+import IdScanReport from '../../components/IdScanReport.jsx';
 import { useLang } from '../../context/LanguageContext.jsx';
 
 export default function AdminApplications() {
   const { t } = useLang();
   const [applications, setApplications] = useState([]);
+  const [colleges, setColleges] = useState([]);
+  const [selectedColleges, setSelectedColleges] = useState({});
   const [reviewNotes, setReviewNotes] = useState({});
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -15,7 +18,10 @@ export default function AdminApplications() {
     setError('');
     setLoading(true);
     try {
-      const { applications: pending } = await api.admin.applications();
+      const [{ applications: pending }, { colleges: availableColleges }] = await Promise.all([
+        api.admin.applications(),
+        api.admin.colleges(),
+      ]);
       const withImages = await Promise.all(pending.map(async (application) => {
         try {
           return { ...application, images: await api.admin.applicationImages(application.id) };
@@ -24,6 +30,7 @@ export default function AdminApplications() {
         }
       }));
       setApplications(withImages);
+      setColleges(availableColleges || []);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -35,11 +42,17 @@ export default function AdminApplications() {
 
   const review = async (application, decision) => {
     setError('');
+    const assignCollegeId = application.college_id || selectedColleges[application.id] || '';
+    if (decision === 'approve' && !assignCollegeId) {
+      setError('Select a college to assign before approving this administrator application.');
+      return;
+    }
     setBusyId(application.id);
     try {
       await api.admin.reviewApplication(application.id, {
         decision,
         review_note: reviewNotes[application.id] || '',
+        ...(assignCollegeId ? { college_id: assignCollegeId } : {}),
       });
       await load();
     } catch (err) {
@@ -61,8 +74,24 @@ export default function AdminApplications() {
           <div>
             <h2 className="font-bold">{application.name}</h2>
             <p className="text-sm text-slate-600">{application.email}</p>
-            <p className="text-sm text-slate-600">{t('college')}: {application.college_name}</p>
+            <p className="text-sm text-slate-600">
+              {t('college')}: {application.college_name || 'Not assigned yet'}
+            </p>
           </div>
+          <IdScanReport report={application.scan_report} />
+          {!application.college_id && (
+            <div>
+              <label className="label" htmlFor={`assign-college-${application.id}`}>Assign college (required to approve)</label>
+              <select id={`assign-college-${application.id}`} className="input"
+                value={selectedColleges[application.id] || ''}
+                onChange={(event) => setSelectedColleges((current) => ({ ...current, [application.id]: event.target.value }))}>
+                <option value="">Choose a college...</option>
+                {colleges.map((college) => (
+                  <option key={college.id} value={college.id}>{college.name} ({college.email_domain})</option>
+                ))}
+              </select>
+            </div>
+          )}
           {application.imageError && <ErrorBox message={application.imageError} />}
           {application.images && (
             <div className="grid gap-4 md:grid-cols-2">

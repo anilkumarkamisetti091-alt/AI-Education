@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useLang } from '../context/LanguageContext.jsx';
 import { ErrorBox } from '../components/ui.jsx';
 import LanguageToggle from '../components/LanguageToggle.jsx';
+import CollegeSelect from '../components/CollegeSelect.jsx';
 
 export default function AdminLogin() {
   const { adminLogin } = useAuth();
@@ -11,6 +12,7 @@ export default function AdminLogin() {
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [collegeId, setCollegeId] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -19,7 +21,7 @@ export default function AdminLogin() {
     setError('');
     setLoading(true);
     try {
-      const user = await adminLogin(email, password);
+      const user = await adminLogin(email, password, collegeId);
       setLang(user.language || 'en');
       navigate('/admin', { replace: true });
     } catch (err) {
@@ -43,6 +45,13 @@ export default function AdminLogin() {
             <input id="admin-login-email" type="email" autoComplete="username" required className="input"
               value={email} onChange={(event) => setEmail(event.target.value)} />
           </div>
+          <CollegeSelect
+            id="admin-login-college"
+            label="College (optional)"
+            emptyOptionLabel="Platform owner / All colleges"
+            value={collegeId}
+            onChange={setCollegeId}
+          />
           <div>
             <label className="label" htmlFor="admin-login-password">{t('password')}</label>
             <input id="admin-login-password" type="password" autoComplete="current-password" required className="input"

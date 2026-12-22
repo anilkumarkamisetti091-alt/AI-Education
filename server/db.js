@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS admin_applications (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
-  college_id TEXT NOT NULL REFERENCES colleges(id) ON DELETE CASCADE,
+  college_id TEXT REFERENCES colleges(id) ON DELETE SET NULL,
   status TEXT NOT NULL CHECK (status IN ('pending','approved','rejected')),
   id_image_ciphertext BLOB,
   id_image_iv BLOB,
@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS admin_applications (
   authority_image_iv BLOB,
   authority_image_tag BLOB,
   authority_image_mime TEXT,
+  scan_report TEXT,
   review_note TEXT,
   reviewed_by TEXT REFERENCES users(id) ON DELETE SET NULL,
   reviewed_at TEXT,
@@ -439,5 +440,45 @@ if (legacyContactFields.length) {
 }
 db.prepare("DELETE FROM outbox WHERE channel = 'whatsapp'").run();
 db.prepare("DELETE FROM automation_keys WHERE key LIKE '%whatsapp%'").run();
+
+const adminAppColumns = db.prepare('PRAGMA table_info(admin_applications)').all();
+const adminAppCollegeCol = adminAppColumns.find((column) => column.name === 'college_id');
+if (adminAppCollegeCol?.notnull) {
+  const hasScanReport = adminAppColumns.some((column) => column.name === 'scan_report');
+  db.pragma('foreign_keys = OFF');
+  try {
+    db.transaction(() => {
+      db.exec(`CREATE TABLE admin_applications_nullable_college_migration (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+        college_id TEXT REFERENCES colleges(id) ON DELETE SET NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending','approved','rejected')),
+        id_image_ciphertext BLOB,
+        id_image_iv BLOB,
+        id_image_tag BLOB,
+        id_image_mime TEXT,
+        authority_image_ciphertext BLOB,
+        authority_image_iv BLOB,
+        authority_image_tag BLOB,
+        authority_image_mime TEXT,
+        scan_report TEXT,
+        review_note TEXT,
+        reviewed_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+        reviewed_at TEXT,
+        created_at TEXT NOT NULL
+      )`);
+      const copyCols = `id,user_id,college_id,status,id_image_ciphertext,id_image_iv,id_image_tag,id_image_mime,
+        authority_image_ciphertext,authority_image_iv,authority_image_tag,authority_image_mime${hasScanReport ? ',scan_report' : ''},
+        review_note,reviewed_by,reviewed_at,created_at`;
+      db.exec(`INSERT INTO admin_applications_nullable_college_migration (${copyCols}) SELECT ${copyCols} FROM admin_applications`);
+      db.exec('DROP TABLE admin_applications');
+      db.exec('ALTER TABLE admin_applications_nullable_college_migration RENAME TO admin_applications');
+    })();
+  } finally {
+    db.pragma('foreign_keys = ON');
+  }
+} else if (!adminAppColumns.some((column) => column.name === 'scan_report')) {
+  db.exec('ALTER TABLE admin_applications ADD COLUMN scan_report TEXT');
+}
 
 module.exports = db;

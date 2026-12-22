@@ -4,24 +4,33 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useLang } from '../context/LanguageContext.jsx';
 import { ErrorBox } from '../components/ui.jsx';
 import LanguageToggle from '../components/LanguageToggle.jsx';
+import CollegeSelect from '../components/CollegeSelect.jsx';
 
 export default function Login() {
   const { login } = useAuth();
   const { t, setLang } = useLang();
   const navigate = useNavigate();
   const { state } = useLocation();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(state?.email || '');
   const [password, setPassword] = useState('');
+  const [collegeId, setCollegeId] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
-  const done = (user) => { setLang(user.language || 'en'); navigate(`/${user.role}`); };
+  const done = (user) => {
+    setLang(user.language || 'en');
+    if (user._adminApplicationStatus === 'pending') {
+      navigate('/account', { replace: true });
+      return;
+    }
+    navigate(`/${user.role}`);
+  };
 
   const submit = async (e) => {
     e.preventDefault();
     setError(''); setLoading(true);
-    try { done(await login(email, password)); }
+    try { done(await login(email, password, collegeId)); }
     catch (err) { setError(err.message); }
     finally { setLoading(false); }
   };
@@ -38,6 +47,7 @@ export default function Login() {
           <h1 className="text-xl font-bold">{t('login')}</h1>
           {state?.message && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{state.message}</p>}
           <div><label className="label">{t('email')}</label><input type="email" required className="input" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+          <CollegeSelect id="login-college" label="College (optional)" value={collegeId} onChange={setCollegeId} />
           <div>
             <label className="label">{t('password')}</label>
             <div className="relative">

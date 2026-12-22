@@ -121,55 +121,68 @@ module.exports = {
     })();
   },
   async getAdminApplicationByUser(userId) {
-    const row = db.prepare(`SELECT id,user_id,college_id,status,review_note,reviewed_at,created_at
+    const row = db.prepare(`SELECT id,user_id,college_id,status,scan_report,review_note,reviewed_at,created_at
       FROM admin_applications WHERE user_id = ?`).get(userId);
-    return row || null;
+    return row ? { ...row, scan_report: row.scan_report ? JSON.parse(row.scan_report) : null } : null;
   },
   async listPendingAdminApplications() {
-    return db.prepare(`SELECT a.id,a.user_id,a.college_id,a.status,a.created_at,u.name,u.email,c.name AS college_name
-      FROM admin_applications a JOIN users u ON u.id = a.user_id JOIN colleges c ON c.id = a.college_id
-      WHERE a.status = 'pending' ORDER BY a.created_at`).all();
+    return db.prepare(`SELECT a.id,a.user_id,a.college_id,a.status,a.scan_report,a.created_at,u.name,u.email,c.name AS college_name
+      FROM admin_applications a JOIN users u ON u.id = a.user_id LEFT JOIN colleges c ON c.id = a.college_id
+      WHERE a.status = 'pending' ORDER BY a.created_at`).all().map((row) => ({
+      ...row,
+      college_name: row.college_name || null,
+      scan_report: row.scan_report ? JSON.parse(row.scan_report) : null,
+    }));
   },
   async getAdminApplication(id) {
     return db.prepare('SELECT * FROM admin_applications WHERE id = ?').get(id) || null;
   },
   async saveAdminApplication(application) {
     const row = {
-      id: nid('aa'), user_id: application.user_id, college_id: application.college_id,
+      id: nid('aa'), user_id: application.user_id, college_id: application.college_id || null,
       id_image_ciphertext: application.id_image.ciphertext, id_image_iv: application.id_image.iv,
       id_image_tag: application.id_image.tag, id_image_mime: application.id_image.mime,
       authority_image_ciphertext: application.authority_image?.ciphertext || null,
       authority_image_iv: application.authority_image?.iv || null,
       authority_image_tag: application.authority_image?.tag || null,
-      authority_image_mime: application.authority_image?.mime || null, created_at: now(),
+      authority_image_mime: application.authority_image?.mime || null,
+      scan_report: application.scan_report ? JSON.stringify(application.scan_report) : null,
+      created_at: now(),
     };
     db.prepare(`INSERT INTO admin_applications
       (id,user_id,college_id,status,id_image_ciphertext,id_image_iv,id_image_tag,id_image_mime,
-       authority_image_ciphertext,authority_image_iv,authority_image_tag,authority_image_mime,created_at)
+       authority_image_ciphertext,authority_image_iv,authority_image_tag,authority_image_mime,scan_report,created_at)
       VALUES (@id,@user_id,@college_id,'pending',@id_image_ciphertext,@id_image_iv,@id_image_tag,@id_image_mime,
-       @authority_image_ciphertext,@authority_image_iv,@authority_image_tag,@authority_image_mime,@created_at)
+       @authority_image_ciphertext,@authority_image_iv,@authority_image_tag,@authority_image_mime,@scan_report,@created_at)
       ON CONFLICT(user_id) DO UPDATE SET college_id=excluded.college_id,status='pending',
        id_image_ciphertext=excluded.id_image_ciphertext,id_image_iv=excluded.id_image_iv,
        id_image_tag=excluded.id_image_tag,id_image_mime=excluded.id_image_mime,
        authority_image_ciphertext=excluded.authority_image_ciphertext,authority_image_iv=excluded.authority_image_iv,
        authority_image_tag=excluded.authority_image_tag,authority_image_mime=excluded.authority_image_mime,
+       scan_report=excluded.scan_report,
        review_note=NULL,reviewed_by=NULL,reviewed_at=NULL,created_at=excluded.created_at`).run(row);
     return this.getAdminApplicationByUser(application.user_id);
   },
-  async decideAdminApplication(id, { approved, reviewed_by, review_note = null }) {
+  async decideAdminApplication(id, { approved, reviewed_by, review_note = null, assign_college_id = null }) {
     return db.transaction(() => {
       const application = db.prepare('SELECT * FROM admin_applications WHERE id = ?').get(id);
       if (!application || application.status !== 'pending') return null;
       const user = db.prepare('SELECT id,role,active,college_id FROM users WHERE id = ?').get(application.user_id);
-      if (!user || !user.active || user.college_id !== application.college_id) return null;
+      if (!user || !user.active) return null;
+      let targetCollegeId = application.college_id || null;
       if (approved) {
-        db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(user.id);
+        if (application.college_id && user.college_id !== application.college_id) return null;
+        if (!targetCollegeId) targetCollegeId = assign_college_id || user.college_id || null;
+        if (!targetCollegeId) return 'COLLEGE_REQUIRED';
+        const college = db.prepare('SELECT id FROM colleges WHERE id = ? AND active = 1').get(targetCollegeId);
+        if (!college) return 'COLLEGE_NOT_FOUND';
+        db.prepare("UPDATE users SET role = 'admin', college_id = ? WHERE id = ?").run(targetCollegeId, user.id);
       }
-      db.prepare(`UPDATE admin_applications SET status=?,id_image_ciphertext=NULL,id_image_iv=NULL,id_image_tag=NULL,id_image_mime=NULL,
+      db.prepare(`UPDATE admin_applications SET status=?,college_id=?,id_image_ciphertext=NULL,id_image_iv=NULL,id_image_tag=NULL,id_image_mime=NULL,
         authority_image_ciphertext=NULL,authority_image_iv=NULL,authority_image_tag=NULL,authority_image_mime=NULL,
         review_note=?,reviewed_by=?,reviewed_at=? WHERE id=?`).run(
-        approved ? 'approved' : 'rejected', review_note, reviewed_by, now(), id);
-      return { id, user_id: user.id, college_id: application.college_id, status: approved ? 'approved' : 'rejected' };
+        approved ? 'approved' : 'rejected', targetCollegeId, review_note, reviewed_by, now(), id);
+      return { id, user_id: user.id, college_id: targetCollegeId, status: approved ? 'approved' : 'rejected' };
     })();
   },
   async saveAuthChallenge(challenge) {
@@ -722,6 +735,28 @@ module.exports = {
   // true = first time this key is used (go ahead and send); false = already done
   async claimAutomationKey(key) {
     return db.prepare('INSERT OR IGNORE INTO automation_keys (key,created_at) VALUES (?,?)').run(key, now()).changes === 1;
+  },
+  async listStudentReports(collegeId = null) {
+    const where = collegeId ? "u.role = 'student' AND u.college_id = ?" : "u.role = 'student'";
+    const params = collegeId ? [collegeId] : [];
+    return db.prepare(`SELECT
+        u.id, u.name, u.email, u.active, u.college_id, u.created_at,
+        c.name AS college_name,
+        (SELECT COUNT(*) FROM quiz_attempts q WHERE q.student_id = u.id) AS quiz_attempts,
+        (SELECT ROUND(AVG(q.percent), 1) FROM quiz_attempts q WHERE q.student_id = u.id) AS avg_quiz_percent,
+        (SELECT COUNT(*) FROM doubts d WHERE d.student_id = u.id) AS doubts_count,
+        (SELECT COUNT(*) FROM doubts d WHERE d.student_id = u.id AND d.status = 'escalated') AS doubts_escalated,
+        (SELECT COUNT(*) FROM doubts d WHERE d.student_id = u.id AND d.status = 'resolved') AS doubts_resolved,
+        (SELECT COUNT(*) FROM enrollments e WHERE e.student_id = u.id) AS classes_count,
+        (SELECT COUNT(*) FROM attendance a WHERE a.student_id = u.id AND a.status IN ('present','late')) AS attendance_present,
+        (SELECT COUNT(*) FROM attendance a WHERE a.student_id = u.id) AS attendance_total,
+        (SELECT COUNT(*) FROM safety_reports sr WHERE sr.reporter_id = u.id) AS safety_reports_count,
+        (SELECT r.text FROM reports r WHERE r.student_id = u.id ORDER BY r.created_at DESC LIMIT 1) AS latest_report_text,
+        (SELECT r.created_at FROM reports r WHERE r.student_id = u.id ORDER BY r.created_at DESC LIMIT 1) AS latest_report_date
+      FROM users u
+      LEFT JOIN colleges c ON c.id = u.college_id
+      WHERE ${where}
+      ORDER BY u.name COLLATE NOCASE ASC`).all(...params);
   },
   async stats() {
     const n = (sql) => db.prepare(sql).get().n;
